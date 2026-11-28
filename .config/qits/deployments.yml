@@ -97,3 +97,28 @@ health_path: /githost/q/health/ready
 # a published host port — is gone: live `ports: None`, and nothing in the deployer's extras or the
 # bootstrap ComposeTemplate publishes one. No process-wide lock was found either: each request opens
 # its own repository.
+
+# PRIVATE (qits-2743, umbrella qits-2737): served by qits-edge-private and qits-edge-overlay only,
+# reached through the WireGuard tunnel or the qits-private overlay. A service sits on exactly one
+# network (qits-2174), and the default, public, kept this one on qits-net alone. Every caller already
+# resolves through the private edge's DNS:
+#   - workspace, desk, agent and CI lease containers, local and on remote targets (the VIP or
+#     100.96.0.1 first), and with them the checkout follower and the agents daemon's OriginPush;
+#   - the private services that read and write git: qits-projects, qits-workspaces, qits-ci,
+#     qits-deployments and qits-maintenance;
+#   - workstations, through the network-access companion. The qits CLI keeps git's
+#     http.<git host>.proxy in step with it (qits-platform-access-monorepo, qits-2743).
+# No public service dials the git host, and nothing receives webhooks: GitHub backups are outbound
+# from qits-projects.
+#
+# What this service dials keeps working from qits-private: idp and events at their public names,
+# through docker_gwbridge while they are public, and on qits-private once they are not. The public
+# edge no longer answers `githost` from code (qits-edge-service PlatformApps, qits-2743), so it
+# answers the name as withdrawn (421), and HostRecords rewrites githost.qits.<domain> to the tunnel
+# address. git authenticates with Basic, which every edge variant validates on any host, so no
+# docker /token realm is involved.
+#
+# Both databases, qits_githost and qits_githost_eventstream, move to the private Postgres,
+# qits-oci-postgresql-private, with their data, verified, at the first deploy that carries this line
+# (qits-2175). Revert: delete this line, which moves them back to the public server with the service.
+exposure: private
