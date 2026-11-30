@@ -103,7 +103,7 @@
              repository's names through PUT /git/<repoId>/names, which is what makes the PUBLIC
              clone url (/git/:projectId/:repoName) serve — because the git host calls it for
              nothing. -->
-        <qits.service-mock.version>2026.1106.507</qits.service-mock.version>
+        <qits.service-mock.version>2026.1130.221817</qits.service-mock.version>
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
 
         <maven.compiler.release>25</maven.compiler.release>
