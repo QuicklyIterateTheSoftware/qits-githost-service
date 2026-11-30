@@ -86,7 +86,7 @@
         <qits.db-core.version>2026.1107.191249</qits.db-core.version>
         <qits.arch-rules.version>2026.1130.202517</qits.arch-rules.version>
         <!-- eu.wohlben.qits.id.Ids.newId(): the v7 id generator, qits-2910. -->
-        <qits.id-core.version>2026.1130.202517</qits.id-core.version>
+        <qits.id-core.version>2026.1130.221817</qits.id-core.version>
         <!-- The user-story framework (test scope): TokenValidationBootstrapIT is a userflow, so a
              `mvn verify` also regenerates service/target/userstories/ — the stories' documentation,
              network diagram included. The diagram is OBSERVED rather than narrated: this version
