@@ -33,7 +33,7 @@
          no monorepo and no parent to inherit from. -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-githost</artifactId>
-    <version>2026.1129.133016</version>
+    <version>2026.1130.40651</version>
     <packaging>pom</packaging>
     <name>qits-githost</name>
 
