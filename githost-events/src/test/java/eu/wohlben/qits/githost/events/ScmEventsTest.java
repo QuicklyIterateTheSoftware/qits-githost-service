@@ -85,11 +85,11 @@ class ScmEventsTest {
   }
 
   @Test
-  void theEventIdIsAV4GeneratedOnceAndStableThereafter() {
+  void theEventIdIsAV7GeneratedOnceAndStableThereafter() {
     SCMPublishCommit event = aCommit();
 
     UUID first = event.eventId();
-    assertEquals(4, first.version(), "the idempotency key must be random, not derived");
+    assertEquals(7, first.version(), "the idempotency key is minted (v7), not derived");
     assertSame(first, event.eventId());
     // Two pushes of the same facts are two occurrences and must not collide on one id.
     assertNotEquals(first, aCommit().eventId());

@@ -19,8 +19,9 @@
          qits-projects depend on this jar and get the records plus the bus and no part of the git
          host — which is why the split is here rather than a package inside `service`.
 
-         It depends on `eventstream` and on nothing else, not even quarkus-arc: these are plain
-         records, and a data module that cannot boot a container cannot grow a service.
+         It depends on `eventstream` and on qits-id-core (qits-2910's v7 id generator, one class,
+         no transitive dependency of its own) and on nothing else, not even quarkus-arc: these are
+         plain records, and a data module that cannot boot a container cannot grow a service.
 
          Modelled on services/qits-ci/ci-events, which is the same shape for the same reason. -->
     <artifactId>qits-githost-events</artifactId>
@@ -30,6 +31,11 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>qits-eventstream</artifactId>
+        </dependency>
+        <dependency>
+            <!-- eu.wohlben.qits.id.Ids.newId(): every event record mints its eventId with it. -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
         </dependency>
         <dependency>
             <!-- Plain JUnit 5, not quarkus-junit5: nothing here is a @QuarkusTest. The suite drives

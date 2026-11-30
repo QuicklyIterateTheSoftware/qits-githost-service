@@ -18,8 +18,9 @@
          It owns the engine and its contract, and it owns NEITHER its bytes NOR its rows: the two
          ports it declares (PackBlobStore, PackCatalog) are implemented in `service`, the one module
          that may depend on both this engine and the blob store. That is why the only compile
-         dependency below is JGit — a dependency on qits-blobstore would be a dependency on another
-         context.
+         dependency below is JGit, plus qits-id-core (qits-2910's v7 id generator, platform
+         infrastructure rather than another context's domain) — a dependency on qits-blobstore
+         would be a dependency on another context.
 
          See README.md in this directory before bumping ${jgit.version}: everything here extends
          org.eclipse.jgit.internal.storage.dfs, which carries no API stability promise. -->
@@ -28,9 +29,15 @@
 
     <dependencies>
         <dependency>
-            <!-- The ONE compile dependency, deliberately. -->
+            <!-- The ONE FRAMEWORK compile dependency, deliberately. qits-id-core below is the one
+                 platform-infrastructure exception: eu.wohlben.qits.id.Ids.newId() for the pack
+                 name, one class with no transitive dependency of its own (qits-2910). -->
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
         </dependency>
         <dependency>
             <!-- Plain JUnit, not quarkus-junit5: this module's suite starts no Quarkus, opens no

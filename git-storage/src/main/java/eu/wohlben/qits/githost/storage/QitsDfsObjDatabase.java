@@ -1,5 +1,6 @@
 package eu.wohlben.qits.githost.storage;
 
+import eu.wohlben.qits.id.Ids;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -7,7 +8,6 @@ import java.nio.channels.SeekableByteChannel;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 import org.eclipse.jgit.internal.storage.dfs.DfsObjDatabase;
 import org.eclipse.jgit.internal.storage.dfs.DfsOutputStream;
 import org.eclipse.jgit.internal.storage.dfs.DfsPackDescription;
@@ -51,7 +51,7 @@ public class QitsDfsObjDatabase extends DfsObjDatabase {
    */
   @Override
   protected DfsPackDescription newPack(PackSource source) {
-    String name = "pack-" + UUID.randomUUID() + "-" + source.name();
+    String name = "pack-" + Ids.newId() + "-" + source.name();
     QitsPackDescription pack =
         new QitsPackDescription(getRepository().getDescription(), name, source);
     // Sorting key for object lookup and for the reftable stack. JGit sets it only in the garbage

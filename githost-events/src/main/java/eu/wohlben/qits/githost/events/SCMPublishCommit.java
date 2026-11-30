@@ -1,6 +1,7 @@
 package eu.wohlben.qits.githost.events;
 
 import eu.wohlben.qits.eventstream.QitsEvent;
+import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public record SCMPublishCommit(
 
   public SCMPublishCommit {
     if (eventId == null) {
-      eventId = UUID.randomUUID();
+      eventId = Ids.newId();
     }
     // An empty list rather than null, so a root commit's payload reads `"parents":[]` instead of
     // omitting the key — the difference between "no parents" and "this publisher did not say".

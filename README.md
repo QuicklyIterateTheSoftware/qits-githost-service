@@ -19,8 +19,8 @@ is an env service, so an env-scoped git host is the consistent shape.
 
 | Module | What it is |
 |---|---|
-| `git-storage` | The storage engine: a JGit `DfsRepository` whose packs, pack indexes and reftables are content-addressed blobs. A plain library jar with ONE compile dependency (JGit) and two ports it declares and does not implement. |
-| `githost-events` | The event vocabulary. Depends on `qits-eventstream` and nothing else. **This is the jar a consumer depends on.** |
+| `git-storage` | The storage engine: a JGit `DfsRepository` whose packs, pack indexes and reftables are content-addressed blobs. A plain library jar with ONE FRAMEWORK compile dependency (JGit), plus qits-id-core (platform infrastructure, `Ids.newId()` for the pack name), and two ports it declares and does not implement. |
+| `githost-events` | The event vocabulary. Depends on `qits-eventstream` and qits-id-core (platform infrastructure, `Ids.newId()` for each event's id) and nothing else. **This is the jar a consumer depends on.** |
 | `service` | The deployable: the Vert.x routes, the REST API, the Angular client (`src/main/webui`, the `qits-githost-frontend` submodule, served by Quinoa), the two port adapters over `qits-blobstore`, the schema, and the publisher. |
 
 ## Addresses
@@ -741,6 +741,10 @@ A repository has no directory anywhere, and no file anywhere either. Its packs, 
 reftables are blobs in this service's own content-addressed store; the pack list is rows in
 `git_pack` / `git_pack_file`. So the only writers are receive-pack and the in-process REST doors, and
 no ref moves through either without being announced.
+
+New ids are UUIDv7: mint them with `eu.wohlben.qits.id.Ids.newId()`; a SQL backfill that mints ids
+uses `uuidv7()`. `UUID.randomUUID()` only for secrets, nonces or kept prefixes, under
+`@RandomUuid` (qits-2910).
 
 **The blobs are rows too, on the same database.** `V2__blob_tables.sql` adds the store's three
 tables — `blob`, `blob_content` and `blob_chunk` — and it is a **verbatim copy** of `qits-blobstore`'s
