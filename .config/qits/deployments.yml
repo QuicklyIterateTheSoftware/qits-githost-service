@@ -90,6 +90,11 @@ resources: postgresql:db, postgresql:eventstream:qits_githost_eventstream, idp:c
 # catalog would pass it, and that container serves an empty ref advertisement to every clone.
 health_path: /githost/q/health/ready
 
+# THE MEMORY CEILING (qits-2986). The swarm service's --limit-memory; the native image sizes
+# its maximum heap at 80% of it, so it bounds heap and RSS together. Sized from the old
+# generation the service held on 2026-12-02; raise it if the service restarts on OOM.
+memory: 768m
+
 # THERE IS DELIBERATELY NO `update_order:` HERE, so the default start-first stands: the successor
 # must pass its readiness probe before the predecessor stops. Under stop-first this service sat at
 # zero tasks for a few seconds per deploy, swarm DNS answered no-such-host for its name and its
