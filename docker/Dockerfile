@@ -175,8 +175,18 @@ ARG QITS_DOMAIN=wohlben.eu
 # Absent secrets leave both variables empty — the `|| true` — so a hand build without them still
 # starts, and fails at the first 401 with Maven naming the host. Pass your own client to build by
 # hand: `--secret id=qits-client-id,env=… --secret id=qits-client-secret,env=…`.
+#
+# --- the Maven cache (qits-3025) ------------------------------------------------------------------
+# Downloads are kept between builds in a cache mount, so a build fetches only what is new. The local
+# repository is SPLIT: downloads go to `repository/cached/` (the mount, shared by every build on the
+# node) and anything this build installs goes to `repository/installed/`, which is not mounted and
+# is thrown away with the layer. So nothing a build installs can reach the shared cache.
+# Builds on one node use the mount at the same time, so the resolver takes file locks, kept inside
+# the mount so that all builds see the same lock files. Timeouts are in `.mvn/maven.config`.
+# Temporary: the shared cache goes when the node Maven mirror lands (qits-3004); removal is qits-3027.
 RUN --mount=type=secret,id=qits-client-id \
     --mount=type=secret,id=qits-client-secret \
+    --mount=type=cache,id=qits-maven-cached,target=/root/.m2/repository/cached \
     export QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)"; \
     export QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)"; \
     export QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven"; \
@@ -190,6 +200,11 @@ RUN --mount=type=secret,id=qits-client-id \
     cp -a "$d" "$d.layer" && rm -rf "$d" && mv "$d.layer" "$d" && \
     ./mvnw -B -ntp -s .qits-maven-settings.xml -pl service -am package -Dnative -DskipTests \
       -Dqits.maven.repository.url="$QITS_MAVEN_REPOSITORY_URL" \
+      -Daether.enhancedLocalRepository.split=true \
+      -Daether.enhancedLocalRepository.splitRemoteRepository=true \
+      -Daether.syncContext.named.factory=file-lock \
+      -Daether.syncContext.named.nameMapper=file-gav \
+      -Daether.syncContext.named.basedir.locksDir=/root/.m2/repository/cached/.locks \
       -Dquarkus.native.native-image-xmx=4g \
       -Dquarkus.quinoa.package-manager-install=true \
       -Dquarkus.quinoa.package-manager-install.node-version=22.22.0 \
