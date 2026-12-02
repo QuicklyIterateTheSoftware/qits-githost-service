@@ -38,6 +38,7 @@ import java.util.zip.GZIPInputStream;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.errors.RevisionSyntaxException;
+import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
@@ -51,7 +52,9 @@ import org.eclipse.jgit.transport.PreReceiveHook;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
+import org.eclipse.jgit.transport.TransferConfig;
 import org.eclipse.jgit.transport.UploadPack;
+import org.eclipse.jgit.transport.UploadPack.RequestPolicy;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -785,8 +788,10 @@ public class GitHostRoutes {
       pck.end(); // flush-pkt (0000) between the service line and the advertisement
       PacketLineOutRefAdvertiser adv = new PacketLineOutRefAdvertiser(pck);
       if (UPLOAD.equals(service)) {
-        UploadPack up = new UploadPack(repo);
-        up.setBiDirectionalPipe(false);
+        // The same configured UploadPack as service() below: the capabilities advertised here
+        // (filter, the want policy's allow-*-sha1-in-want) are what the client then sends, so the
+        // two instances must agree or a partial clone is refused half-way.
+        UploadPack up = uploadPack(repo);
         up.sendAdvertisedRefs(adv);
       } else {
         ReceivePack rp = new ReceivePack(repo);
@@ -824,6 +829,41 @@ public class GitHostRoutes {
     return config;
   }
 
+  /**
+   * The one UploadPack both halves of a fetch use — the advertisement in {@link #infoRefs} and the
+   * exchange in {@link #service} — so what is advertised is exactly what is then accepted.
+   *
+   * <p><b>Partial clone (qits-3009).</b> {@code filter} is advertised ({@code
+   * uploadpack.allowFilter}), so a client may clone {@code --filter=blob:none}: qits-landing-app's
+   * full history is 1.26 GiB on the wire, its commits and trees 5 MB. Such a client later fetches
+   * the blobs a checkout needs <em>by id</em>, and those ids are no ref's tip, which JGit's default
+   * {@code ADVERTISED} policy refuses — so the want policy is {@link RequestPolicy#ANY}.
+   *
+   * <p>The tradeoff, chosen on purpose: whoever may already read this repository (every route
+   * reaching here has authorised the caller for it) can fetch any object stored in it by id,
+   * including one no ref reaches any more — a force-pushed-away commit, a deleted branch. Nobody
+   * outside the repository's readers gains anything, and those readers saw that content when it
+   * was pushed. {@code ANY} runs no reachability walk, which is why it was preferred over {@code
+   * REACHABLE_COMMIT}: without bitmaps every blob want would walk history on a shared worker thread,
+   * a DoS lever even on an authenticated route. Once bitmaps exist (qits-3012) this is revisited
+   * and tightened to reachable objects.
+   */
+  static UploadPack uploadPack(Repository repo) {
+    UploadPack up = new UploadPack(repo);
+    up.setBiDirectionalPipe(false);
+    up.setPackConfig(uploadPackConfig(repo));
+    up.setTransferConfig(uploadTransferConfig(repo));
+    up.setRequestPolicy(RequestPolicy.ANY);
+    return up;
+  }
+
+  /** The repository's transfer settings with {@code uploadpack.allowFilter} on (qits-3009). */
+  static TransferConfig uploadTransferConfig(Repository repo) {
+    Config config = new Config(repo.getConfig());
+    config.setBoolean("uploadpack", null, "allowfilter", true);
+    return new TransferConfig(config);
+  }
+
   /** {@code POST …/git-(upload|receive)-pack} — the actual fetch/push exchange. */
   private void service(RoutingContext rc, String service, OpenedRepo opened) {
     if (opened == null) {
@@ -846,13 +886,7 @@ public class GitHostRoutes {
         in = new GZIPInputStream(in);
       }
       if (UPLOAD.equals(service)) {
-        UploadPack up = new UploadPack(repo);
-        up.setBiDirectionalPipe(false);
-        up.setPackConfig(uploadPackConfig(repo));
-        // The want policy stays JGit's default ADVERTISED. Relaxing it to REACHABLE_COMMIT would
-        // make every want for a non-tip object run a reachability walk on this shared worker
-        // thread — a DoS lever even on an authenticated route. ci therefore
-        // fetches the BRANCH REF and verifies reachability itself (see GitConfigFetcher).
+        UploadPack up = uploadPack(repo);
         //
         // STREAMED, not buffered (qits-2172). The pack used to go into a ByteArrayOutputStream and
         // out in one end() once JGit had finished it: for a 128 MB repository the client then got
@@ -1085,8 +1119,9 @@ public class GitHostRoutes {
    *
    * <p>A revision is anything the repository holds, reachable from a ref or not. That is the point
    * rather than an oversight: a post-receive consumer reads at the sha it was told about, which the
-   * branch may already have moved past. It is not the {@code UploadPack} want policy being relaxed
-   * — that stays {@code ADVERTISED}, because a want runs a reachability walk and this does not.
+   * branch may already have moved past. The {@code UploadPack} want policy matches it since
+   * qits-3009 — {@code ANY}, see {@link #uploadPack} — so a reader of the repository could already
+   * reach any stored object by id here before the wire allowed it too.
    */
   private void serveBlob(RoutingContext rc) {
     String rev = decodePercent(rc.pathParam("rev"));

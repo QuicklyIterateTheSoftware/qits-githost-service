@@ -8,9 +8,10 @@ import org.eclipse.jgit.internal.storage.dfs.DfsBlockCacheConfig;
 import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
 import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.storage.pack.PackConfig;
+import org.eclipse.jgit.transport.UploadPack.RequestPolicy;
 import org.junit.jupiter.api.Test;
 
-/** The two JGit tunings of qits-2207, as values: no delta search, and a block cache that fits. */
+/** JGit's upload-pack tunings as values: qits-2207's delta search and cache, qits-3009's filter. */
 class UploadPackConfigTest {
 
   @Test
@@ -21,6 +22,16 @@ class UploadPackConfigTest {
       assertFalse(config.isDeltaCompress(), "the delta search is off");
       assertTrue(config.isReuseDeltas(), "stored deltas still go out as deltas");
       assertTrue(config.isReuseObjects(), "stored objects are still copied as they are");
+    }
+  }
+
+  /** qits-3009: filter is offered, and a want may name any object of the repository. */
+  @Test
+  void uploadPackAllowsFilterAndAnyWant() throws Exception {
+    try (InMemoryRepository repo =
+        new InMemoryRepository(new DfsRepositoryDescription("upload-pack-filter"))) {
+      assertTrue(GitHostRoutes.uploadTransferConfig(repo).isAllowFilter(), "filter is offered");
+      assertEquals(RequestPolicy.ANY, GitHostRoutes.uploadPack(repo).getRequestPolicy());
     }
   }
 

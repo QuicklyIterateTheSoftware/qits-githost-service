@@ -286,6 +286,85 @@ public class GitHostTest {
     assertEquals(tip, GitHostFixture.head(again), "the clone round-trips");
   }
 
+  /**
+   * qits-3009, AC1: a {@code --filter=blob:none} clone. The clone carries commits and trees only;
+   * the checkout then fetches the blobs it needs <em>by id</em> — ids no ref advertises, which is
+   * what the want policy {@code ANY} is for — and reading history fetches the older ones the same
+   * way. The result is a working copy whose content is right and whose objects fsck clean.
+   */
+  @Test
+  public void aBloblessPartialCloneChecksOutAndFetchesHistoryOnDemand() throws Exception {
+    String repoId = seedOrigin();
+    Path origin = GitHostFixture.clone(gitBase, repoId);
+    GitHostFixture.commitFile(origin, "old.txt", "first version\n", "test(qits-1): old");
+    GitHostFixture.commitFile(origin, "old.txt", "second version\n", "test(qits-1): newer");
+    GitHostFixture.git(origin, "git", "push", "-q", "origin", "main");
+    String tip = refSha(repoId, "refs/heads/main");
+
+    Path partial = Files.createTempDirectory("qits-githost-partial");
+    Files.delete(partial);
+    GitHostFixture.git(
+        null,
+        "git",
+        "clone",
+        "-q",
+        "--no-checkout",
+        "--filter=blob:none",
+        gitBase + "/" + repoId,
+        partial.toString());
+
+    assertEquals(
+        "true", GitHostFixture.git(partial, "git", "config", "remote.origin.promisor").trim());
+    assertTrue(
+        missingObjects(partial) > 0,
+        "the clone left blobs behind for later: the filter was honoured, not ignored");
+
+    GitHostFixture.git(partial, "git", "checkout", "-q", "main");
+    assertEquals(tip, GitHostFixture.head(partial));
+    assertEquals("second version\n", Files.readString(partial.resolve("old.txt")));
+
+    // An older blob no checkout touched: fetched by id on demand.
+    assertEquals(
+        "first version\n", GitHostFixture.git(partial, "git", "show", "HEAD~1:old.txt"));
+    GitHostFixture.git(partial, "git", "fsck", "--strict");
+  }
+
+  /**
+   * qits-3009, AC2: a client that asks for no filter is served exactly as before — a complete
+   * repository, nothing promised for later. The advertisement differs only by the capabilities a
+   * partial clone needs.
+   */
+  @Test
+  public void aPlainCloneIsCompleteAndTheAdvertisementOffersFilter() throws Exception {
+    String repoId = seedOrigin();
+    Path origin = GitHostFixture.clone(gitBase, repoId);
+    GitHostFixture.commitFile(origin, "more.txt", "more\n", "test(qits-1): more");
+    GitHostFixture.git(origin, "git", "push", "-q", "origin", "main");
+
+    Path plain = GitHostFixture.clone(gitBase, repoId);
+    assertEquals(0, missingObjects(plain), "a plain clone has every object");
+    assertNull(
+        GitHostFixture.gitOrNull(plain, "git", "config", "remote.origin.promisor"),
+        "a plain clone is not a partial one");
+    GitHostFixture.git(plain, "git", "fsck", "--strict");
+
+    given()
+        .when()
+        .get("/git/" + repoId + "/info/refs?service=git-upload-pack")
+        .then()
+        .statusCode(Response.Status.OK.getStatusCode())
+        .body(containsString(" filter"))
+        .body(containsString("allow-reachable-sha1-in-want"));
+  }
+
+  /** Objects the clone knows of but does not hold — a partial clone's promised ones. */
+  private static long missingObjects(Path repo) throws Exception {
+    return GitHostFixture.git(repo, "git", "rev-list", "--objects", "--all", "--missing=print")
+        .lines()
+        .filter(line -> line.startsWith("?"))
+        .count();
+  }
+
   private static String pktLine(String payload) {
     return String.format("%04x", payload.length() + 4) + payload;
   }
@@ -452,9 +531,8 @@ public class GitHostTest {
   @Test
   public void aBlobIsAlsoServedAtACommitNoRefPointsAt() throws Exception {
     // Reachable but not a tip: the shape a consumer reading a pushed sha is in once another push
-    // has landed. UploadPack's want policy refuses this — deliberately, since a want costs a
-    // reachability walk — so a content read that could not do it would send the caller back to
-    // cloning.
+    // has landed. A content read must answer it without sending the caller back to a fetch by sha
+    // (which upload-pack also serves since qits-3009, but only to a git client).
     String repoId = contentOrigin();
     String parent = refSha(repoId, "refs/heads/main");
     Path clone = GitHostFixture.clone(gitBase, repoId);

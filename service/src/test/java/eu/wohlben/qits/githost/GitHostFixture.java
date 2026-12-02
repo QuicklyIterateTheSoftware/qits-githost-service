@@ -228,6 +228,12 @@ final class GitHostFixture {
     return gitAs(TestTokenMechanism.SERVICE_CLIENT, cwd, command);
   }
 
+  /** {@link #git}'s output, or {@code null} when git exits non-zero (an unset config key). */
+  static String gitOrNull(Path cwd, String... command) throws Exception {
+    Result result = run(cwd, TestTokenMechanism.SERVICE_CLIENT, Map.of(), command);
+    return result.exit() == 0 ? result.out() : null;
+  }
+
   /**
    * {@link #git}, with the client sending {@code headers} instead of the suite's service client. An
    * empty list sends none: the request then carries no identity at all.
