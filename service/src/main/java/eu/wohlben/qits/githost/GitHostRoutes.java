@@ -37,6 +37,7 @@ import java.util.function.Consumer;
 import java.util.zip.GZIPInputStream;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.errors.PackProtocolException;
 import org.eclipse.jgit.errors.RevisionSyntaxException;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Constants;
@@ -52,9 +53,11 @@ import org.eclipse.jgit.transport.PreReceiveHook;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
+import org.eclipse.jgit.transport.ServiceMayNotContinueException;
 import org.eclipse.jgit.transport.TransferConfig;
 import org.eclipse.jgit.transport.UploadPack;
 import org.eclipse.jgit.transport.UploadPack.RequestPolicy;
+import org.eclipse.jgit.transport.UploadPackInternalServerErrorException;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -902,7 +905,22 @@ public class GitHostRoutes {
             .setChunked(true);
         ResponseOutputStream raw = new ResponseOutputStream(rc.response());
         OutputStream out = ResponseOutputStream.buffered(raw);
-        up.upload(in, out, null);
+        try {
+          up.upload(in, out, null);
+        } catch (UploadPackInternalServerErrorException | ServiceMayNotContinueException e) {
+          Throwable refusal = clientRefusal(e);
+          if (refusal == null) {
+            throw e;
+          }
+          // qits-3076: the CLIENT asked for something the protocol refuses — typically a want for
+          // an object this repository lacks (WantNotValidException), routine since partial clones
+          // fetch blobs by id (qits-3009). JGit has already written its answer, `ERR want … not
+          // valid`, into `out`; it only has to reach the client, and the response ends cleanly so
+          // git prints that message instead of a broken transfer. Not a server fault: no ERROR.
+          LOG.infof(
+              "git %s refused a client request for %s: %s",
+              service, opened.repoId(), refusal.getMessage());
+        }
         out.flush();
         raw.end();
       } else {
@@ -1995,6 +2013,24 @@ public class GitHostRoutes {
     rc.response()
         .setStatusCode(503)
         .end("the repository name lookup is unavailable; this is not an answer about the name");
+  }
+
+  /**
+   * The client-side refusal behind an upload-pack failure whose answer JGit has already written to
+   * the client, or null for a genuine server fault (qits-3076). JGit's own {@code upload} writes the
+   * message for both kinds before it throws — a {@link PackProtocolException}'s own text, or a
+   * generic "internal server error" — but only a protocol error is the client's doing; a server
+   * fault part-way through a pack still breaks the connection through {@link #fail}.
+   */
+  static Throwable clientRefusal(Exception e) {
+    if (e instanceof UploadPackInternalServerErrorException
+        && e.getCause() instanceof PackProtocolException protocol) {
+      return protocol;
+    }
+    if (e instanceof ServiceMayNotContinueException refused && refused.isOutput()) {
+      return refused;
+    }
+    return null;
   }
 
   private void fail(RoutingContext rc, String service, Exception e) {

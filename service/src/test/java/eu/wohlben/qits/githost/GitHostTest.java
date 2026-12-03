@@ -30,6 +30,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -355,6 +359,70 @@ public class GitHostTest {
         .statusCode(Response.Status.OK.getStatusCode())
         .body(containsString(" filter"))
         .body(containsString("allow-reachable-sha1-in-want"));
+  }
+
+  /**
+   * qits-3076: a want for an object the repository lacks — a partial clone's lazy fetch of a blob
+   * that is not there, or a foreign id — is the client's mistake. It is answered as JGit answers it,
+   * with the protocol's {@code ERR want … not valid}, which git prints; not with a reset connection
+   * (git's "RPC failed"), and not with an ERROR line that reads as a server fault.
+   */
+  @Test
+  public void aWantForAnObjectTheRepositoryLacksIsAnsweredWithErrNotAReset() throws Exception {
+    String repoId = seedOrigin();
+    Path partial = Files.createTempDirectory("qits-githost-badwant");
+    Files.delete(partial);
+    GitHostFixture.git(
+        null,
+        "git",
+        "clone",
+        "-q",
+        "--filter=blob:none",
+        gitBase + "/" + repoId,
+        partial.toString());
+    String absent = "1234567890abcdef1234567890abcdef12345678";
+
+    List<LogRecord> records = new CopyOnWriteArrayList<>();
+    Handler capture =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    java.util.logging.Logger routes =
+        java.util.logging.Logger.getLogger(GitHostRoutes.class.getName());
+    routes.addHandler(capture);
+    String out;
+    try {
+      out = GitHostFixture.gitExpectingFailure(partial, "git", "fetch", "origin", absent);
+    } finally {
+      routes.removeHandler(capture);
+    }
+
+    assertTrue(
+        out.contains("want " + absent + " not valid"), "git printed the protocol's ERR:\n" + out);
+    assertFalse(out.contains("RPC failed"), "the transfer was answered, not broken:\n" + out);
+    assertTrue(
+        records.stream().noneMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue()),
+        "a client's bad want is not logged as ERROR: "
+            + records.stream().map(r -> r.getLevel() + " " + r.getMessage()).toList());
+    assertTrue(
+        records.stream()
+            .anyMatch(
+                r ->
+                    r.getLevel().intValue() == Level.INFO.intValue()
+                        && r.getMessage().contains("refused a client request")),
+        "the refusal is logged at INFO: "
+            + records.stream().map(r -> r.getLevel() + " " + r.getMessage()).toList());
+    // The repository still serves the same client afterwards.
+    GitHostFixture.git(partial, "git", "fetch", "-q", "origin");
   }
 
   /** Objects the clone knows of but does not hold — a partial clone's promised ones. */
