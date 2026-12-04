@@ -63,6 +63,15 @@ public interface ScmAnnouncer {
       Collection<ReceiveCommand> commands);
 
   /**
+   * Whether this announcer publishes events on the shared bus. Such an announcer is skipped for a
+   * push that carries {@code -o qits.sync} ({@code GitHostRoutes}); a local one, such as a cache
+   * warmer, still runs.
+   */
+  default boolean publishesEvents() {
+    return false;
+  }
+
+  /**
    * Tells each announcer about {@code commands}, one at a time, so one announcer cannot take a ref
    * move down with it or keep the next from hearing of it. Every caller has already moved the refs
    * by the time it gets here; a write that succeeded must be reported as a success even if nobody

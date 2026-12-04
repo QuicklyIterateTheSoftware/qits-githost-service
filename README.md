@@ -182,6 +182,10 @@ branch delete (below) is not a push and is not affected.
   `refs/heads/main is outside the push scope: a person's credential may push only refs/heads/external/*`.
 - **Only a platform service client may use `-o qits.token=`** (row 4 with `qits:system`). Any other
   credential is refused, even with the right value.
+- **`-o qits.sync` publishes no push events** (TEMPORARY, qits-3140; goes with this host in
+  qits-3158). The githost sync copies pushes the other githost already announced, so the platform
+  must not react to them twice. Only a caller holding `qits:system` may send it; for anyone else the
+  whole push is refused. Local work, such as warming the lines-of-code memo, still runs.
 - **The scope is decided at the HTTP boundary**, on the event loop, and handed to the JGit worker as
   a value. The worker never reads a header or a thread-local. A push whose scope was never captured
   is refused.

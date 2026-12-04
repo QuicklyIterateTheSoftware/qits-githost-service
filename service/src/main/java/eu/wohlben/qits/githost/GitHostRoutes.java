@@ -242,6 +242,17 @@ public class GitHostRoutes {
   /** Where {@link #snapshotPushScope} leaves the push's {@link RefScopeHook.Scope} for the worker. */
   private static final String PUSH_SCOPE_KEY = GitHostRoutes.class.getName() + ".pushScope";
 
+  /** Whether the pusher holds {@code qits:system}: the only caller {@link #SYNC_OPTION} is for. */
+  private static final String PUSH_SYSTEM_KEY = GitHostRoutes.class.getName() + ".pushSystem";
+
+  /**
+   * {@code -o qits.sync}: a push that copies what the other githost already announced (the githost
+   * sync, qits-3140; TEMPORARY, removed with the Java githost in qits-3158). It publishes no push
+   * events, so the platform does not react to one push twice while both githosts run. Only a
+   * {@code qits:system} caller may send it; for anyone else the whole push is refused.
+   */
+  static final String SYNC_OPTION = "qits.sync";
+
   /**
    * The namespace qits-idp mints a client's SELF-ROLE into: every bearer it issues carries {@code
    * clients/<its own client id>} beside whatever roles that client is configured with. Nobody grants
@@ -939,7 +950,11 @@ public class GitHostRoutes {
         // (or this repository's own protection row) says otherwise — see ProtectedRefHook. Bound to
         // the repo id rather than handed the ReceivePack alone, because the override is a row keyed
         // on that id and a DFS repository has no directory to derive it from.
-        rp.setPreReceiveHook(preReceiveHook(opened.repoId(), pushScope(rc)));
+        rp.setPreReceiveHook(
+            syncOptionGuard(
+                opened.repoId(),
+                Boolean.TRUE.equals(rc.get(PUSH_SYSTEM_KEY)),
+                preReceiveHook(opened.repoId(), pushScope(rc))));
         // The post-receive announcement: fires after the ref updates land, still inside receive(),
         // so the repository is readable and the pack's objects are there to be measured. The
         // announcer must not block the push and must not throw — see ScmAnnouncer.
@@ -952,7 +967,7 @@ public class GitHostRoutes {
         rp.setPostReceiveHook(
             (pack, commands) ->
                 CausationScope.with(
-                    cause, () -> announce(opened, repo, commands)));
+                    cause, () -> announce(opened, repo, commands, carriesSyncOption(pack))));
         rp.receive(in, out, null);
         // JGit stops reading where the pack ends; the request's own end — the last chunk's
         // terminator — may still be on its way. Read up to it, so a push that worked leaves its
@@ -1002,7 +1017,32 @@ public class GitHostRoutes {
     SecurityIdentity identity =
         rc.user() instanceof QuarkusHttpUser user ? user.getSecurityIdentity() : null;
     rc.put(PUSH_SCOPE_KEY, RefScopeHook.scopeOf(identity));
+    rc.put(PUSH_SYSTEM_KEY, identity != null && identity.hasRole(RefScopeHook.SYSTEM_ROLE));
     rc.next();
+  }
+
+  /**
+   * Refuses the whole push when it carries {@link #SYNC_OPTION} from a caller without {@code
+   * qits:system}; otherwise runs {@code next}.
+   */
+  static PreReceiveHook syncOptionGuard(String repoId, boolean system, PreReceiveHook next) {
+    return (pack, commands) -> {
+      if (carriesSyncOption(pack) && !system) {
+        for (ReceiveCommand command : commands) {
+          command.setResult(
+              ReceiveCommand.Result.REJECTED_OTHER_REASON,
+              "-o " + SYNC_OPTION + " is only for a qits:system caller");
+        }
+        LOG.infof("refused push to %s: -o %s without qits:system", repoId, SYNC_OPTION);
+        return;
+      }
+      next.onPreReceive(pack, commands);
+    };
+  }
+
+  private static boolean carriesSyncOption(ReceivePack pack) {
+    List<String> options = pack.getPushOptions();
+    return options != null && options.contains(SYNC_OPTION);
   }
 
   /**
@@ -1084,9 +1124,14 @@ public class GitHostRoutes {
    * what this repository is called — the whole reason the git host can serve names and still hold
    * no domain. A push on the id-addressed scheme announces both as null.
    */
-  private void announce(OpenedRepo opened, Repository repo, Collection<ReceiveCommand> commands) {
+  private void announce(
+      OpenedRepo opened, Repository repo, Collection<ReceiveCommand> commands, boolean sync) {
+    // A sync push (-o qits.sync, admitted only from qits:system) copies what the other githost
+    // already announced: nothing goes on the bus, local announcers still run.
+    List<ScmAnnouncer> told =
+        announcers.stream().filter(announcer -> !sync || !announcer.publishesEvents()).toList();
     ScmAnnouncer.announceToEach(
-        announcers, opened.repoId(), opened.projectId(), opened.repoName(), repo, commands);
+        told, opened.repoId(), opened.projectId(), opened.repoName(), repo, commands);
   }
 
   // --- content reads ------------------------------------------------------------------------------

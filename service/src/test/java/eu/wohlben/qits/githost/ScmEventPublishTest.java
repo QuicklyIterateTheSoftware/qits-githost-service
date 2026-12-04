@@ -134,6 +134,75 @@ public class ScmEventPublishTest {
     assertNotNull(published.occurredAt);
   }
 
+  /**
+   * {@code -o qits.sync} (qits-3140, TEMPORARY): the githost sync's copy of a push the other
+   * githost already announced. From {@code qits:system} it lands and publishes nothing.
+   */
+  @Test
+  public void aSyncPushFromQitsSystemLandsAndPublishesNothing() throws Exception {
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    Path clone = GitHostFixture.clone(gitBase, repoId);
+    forgetPreviousPublishes();
+
+    GitHostFixture.commitFile(clone, "synced.txt", "copied\n", "test(qits-3140): copied");
+    GitHostFixture.git(clone, "git", "tag", "v-sync");
+    String head = GitHostFixture.head(clone);
+    GitHostFixture.gitAs(
+        TestTokenMechanism.token(TestTokenMechanism.PLATFORM_SERVICE_CLAIMS),
+        clone,
+        "git",
+        "push",
+        "-o",
+        "qits.sync",
+        "origin",
+        "main",
+        "refs/tags/v-sync",
+        "HEAD:refs/heads/copied");
+
+    assertEquals(head, GitHostFixture.git(clone, "git", "ls-remote", "origin", "refs/heads/copied")
+        .split("\\s+")[0]);
+    assertEquals(List.of(), rows(), "a sync push publishes no push event");
+
+    GitHostFixture.gitAs(
+        TestTokenMechanism.token(TestTokenMechanism.PLATFORM_SERVICE_CLAIMS),
+        clone,
+        "git",
+        "push",
+        "-o",
+        "qits.sync",
+        "origin",
+        ":refs/heads/copied");
+    assertEquals(List.of(), rows(), "nor does a sync delete");
+  }
+
+  /** Any caller without qits:system that sends {@code -o qits.sync} has its whole push refused. */
+  @Test
+  public void aSyncOptionWithoutQitsSystemRefusesTheWholePush() throws Exception {
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    Path clone = GitHostFixture.clone(gitBase, repoId);
+    String before = GitHostFixture.git(clone, "git", "ls-remote", "origin", "refs/heads/main");
+    forgetPreviousPublishes();
+    GitHostFixture.commitFile(clone, "sneaky.txt", "x\n", "test(qits-3140): sneaky");
+
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            TestTokenMechanism.token(
+                "{\"sub\":\"a-person\",\"groups\":[\"qits:admin\"],"
+                    + "\"git_refs\":[\"refs/heads/*\"]}"),
+            clone,
+            "git",
+            "push",
+            "-o",
+            "qits.sync",
+            "origin",
+            "main",
+            "HEAD:refs/heads/other");
+
+    assertTrue(refusal.contains("only for a qits:system caller"), refusal);
+    assertEquals(before, GitHostFixture.git(clone, "git", "ls-remote", "origin", "refs/heads/main"));
+    assertEquals(List.of(), rows());
+  }
+
   @Test
   public void aNameAddressedPushEchoesTheAddressOntoItsEvents() throws Exception {
     // The trick this whole campaign rests on: the public clone url IS (projectId, repoName), so the
