@@ -164,14 +164,7 @@ final class RefScopeHook {
     /** No verified identity, or no captured scope. Refuses everything. */
     NONE,
     /** Rule 0: the token's groups contain {@link #DESK_ADMIN_ROLE}. Refuses everything (qits-1621). */
-    DESK_ADMIN,
-    /**
-     * TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential ({@link
-     * SyncCredential}). Every ref, and no ref rule, protected branch or message check applies —
-     * but it never forces, never moves a tag and never deletes a protected ref ({@code
-     * GitHostRoutes.syncRefRules}).
-     */
-    SYNC
+    DESK_ADMIN
   }
 
   /**
@@ -212,23 +205,13 @@ final class RefScopeHook {
      */
     boolean admitsMaintenance(String ref) {
       return ref == null
-          || rule == Rule.SYNC
           || !ref.startsWith(MAINTENANCE_BRANCH_PREFIX)
           || maintenanceRefs.contains(ref);
     }
 
     /** Whether nothing here restricts the push (rule 4). */
     boolean unrestricted() {
-      return rule == Rule.SERVICE_CLIENT || rule == Rule.SYNC;
-    }
-
-    /**
-     * Whether this push skips the default branch's protection and the commit message check too:
-     * only the githost sync credential's (qits-3140, temporary). It copies history the other host
-     * already accepted, so checking it again here could only make the two hosts differ.
-     */
-    boolean bypassesRefRules() {
-      return rule == Rule.SYNC;
+      return rule == Rule.SERVICE_CLIENT;
     }
 
     /** Whether {@code -o qits.token=} may bypass the default branch's protection (rule 4 only). */
@@ -290,14 +273,6 @@ final class RefScopeHook {
    * scope it states (qits-1621).
    */
   static Scope scopeOf(SecurityIdentity identity) {
-    return scopeOf(identity, null);
-  }
-
-  /**
-   * {@link #scopeOf(SecurityIdentity)}, with the client the githost sync credential must have been
-   * commissioned by ({@code qits.githost.sync-client}); null admits no sync token.
-   */
-  static Scope scopeOf(SecurityIdentity identity, String syncClient) {
     if (identity == null || identity.isAnonymous()) {
       return nothing();
     }
@@ -309,17 +284,6 @@ final class RefScopeHook {
       // X-Qits-Roles identity that used to land here as a person is gone with forward-auth
       // (qits-1338, qits-1364). Anything else is not an identity a scope can be read from.
       return nothing();
-    }
-    switch (SyncCredential.of(identity, syncClient)) {
-      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync. Checked before every claim
-      // rule, because it states no git_refs and holds no role, so rule 4 would refuse it.
-      case SYNC -> {
-        return new Scope(Rule.SYNC, SyncCredential.HOLDER, List.of(), null);
-      }
-      case REFUSED -> {
-        return new Scope(Rule.NONE, SyncCredential.HOLDER, List.of(), SyncCredential.REFUSAL);
-      }
-      case NOT_SYNC -> {}
     }
     if (jwt.containsClaim(GIT_REFS_CLAIM)) {
       Scope scope = gitRefs(jwt.getClaim(GIT_REFS_CLAIM));

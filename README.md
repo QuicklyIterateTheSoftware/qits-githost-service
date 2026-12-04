@@ -161,26 +161,8 @@ that row 3 used to cover is gone with forward-auth (qits-1338, qits-1364). The b
 admin token holds `qits:agent` too, which would otherwise fall into row 1 or row 4 above — so this
 check runs before all four rows, from the token's groups alone, and refuses the whole push with
 `qits:desk-admin never pushes (qits-1621)`. The role is not added to
-`qits.githost.git-door.roles-allowed` above: the desk already fetches through `qits:agent`,
+`quarkus.http.auth.policy.git.roles-allowed` above: the desk already fetches through `qits:agent`,
 and this rule is what stops the push, not the path policy.
-
-**The githost sync credential (TEMPORARY, qits-3140; removed in qits-3158).** While the Java and
-the Go githost run side by side, qits-maintenance copies every push between them with a commissioned
-qits-idp token of context kind `githost-sync`. qits-idp gives that kind no role, so no other door on
-the platform admits it. It is bound to qits-maintenance: the token's `azp` (the client that
-commissioned it) must equal `qits.githost.sync-client` (`<env>-qits-maintenance` in prod, unset
-otherwise, and unset admits no sync token), and it must carry no role but its own
-`clients/<subject>` and no `git_refs`. A `githost-sync` token that fails either check is refused
-everything. Here it opens three things: the `/git/**` routes (`GitDoorPolicy`, policy
-`git-door`, which admits the six roles above from `qits.githost.git-door.roles-allowed` and this
-token), the id-addressed storage scheme except `DELETE /git/<repoId>`, and every ref past every rule
-on this page — the rows above, the maintenance prefix, the default branch's protection and the
-commit message check. So that a leaked token cannot rewrite history, in one push or by a delete
-followed by a push, three rules still hold: every non-fast-forward update is refused, so is any move
-of a tag, and so is a delete of a protected ref — the default branch, `main`, `release/*` and tags.
-It may delete every other branch, the short-lived source branches `external/*` and `maintenance/*`
-included: a release pins its merged sha, so deleting one and pushing it again rewrites nothing that
-shipped. The sync reports a refused ref as a conflict and does not retry it.
 
 **`refs/heads/maintenance/*` belongs to qits-maintenance**, and that check comes before every row
 above, row 4 included. Its bump runs (`MaintenanceBump`, `ReleaseRequestAutomation`) rebuild those

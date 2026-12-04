@@ -365,42 +365,6 @@ class RefScopeHookTest {
     assertEquals(ReceiveCommand.Result.NOT_ATTEMPTED, tag.getResult());
   }
 
-  /** TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential. */
-  @Test
-  void theSyncCredentialMayTouchEveryRefAndSkipsTheRefRules() {
-    Map<String, Object> claims = Map.of("context_kind", "githost-sync", "azp", "dev-qits-maintenance");
-    Scope scope = scopeOf(jwt(List.of(), claims), "dev-qits-maintenance");
-
-    assertEquals(Rule.SYNC, scope.rule());
-    assertTrue(scope.bypassesRefRules());
-    assertFalse(scope.tokenBypassAllowed());
-    ReceiveCommand main = create("refs/heads/main");
-    ReceiveCommand group = create(GROUP_BRANCH);
-    ReceiveCommand tag = create("refs/tags/v1");
-    assertFalse(rejectOutsideScope(List.of(main, group, tag), scope));
-    assertEquals(ReceiveCommand.Result.NOT_ATTEMPTED, group.getResult());
-
-    assertEquals(
-        Rule.DESK_ADMIN,
-        scopeOf(jwt(List.of("qits:desk-admin"), claims), "dev-qits-maintenance").rule());
-    // Unbound: no client configured, another client, a role, or git_refs. Refused, never SYNC.
-    assertEquals(SyncCredential.REFUSAL, scopeOf(jwt(List.of(), claims)).problem());
-    assertEquals(
-        SyncCredential.REFUSAL,
-        scopeOf(jwt(List.of(), claims), "dev-qits-projects").problem());
-    assertEquals(
-        SyncCredential.REFUSAL,
-        scopeOf(jwt(List.of("qits:system"), claims), "dev-qits-maintenance").problem());
-    Map<String, Object> withRefs =
-        Map.of(
-            "context_kind", "githost-sync",
-            "azp", "dev-qits-maintenance",
-            "git_refs", List.of("refs/heads/x"));
-    assertEquals(
-        SyncCredential.REFUSAL, scopeOf(jwt(List.of(), withRefs), "dev-qits-maintenance").problem());
-    assertFalse(scopeOf(jwt(List.of(), Map.of("context_kind", "ci-run"))).bypassesRefRules());
-  }
-
   @Test
   void onlyRuleFourMayUseThePushToken() {
     assertTrue(scopeOf(jwt(List.of("qits:system"), Map.of())).tokenBypassAllowed());
