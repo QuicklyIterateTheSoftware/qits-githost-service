@@ -1048,11 +1048,11 @@ public class GitHostRoutes {
    * <ul>
    *   <li>It never forces: every non-fast-forward update is refused.
    *   <li>A tag never moves: every update of a {@code refs/tags/*} ref is refused.
-   *   <li>It deletes only ordinary branches. A delete of a protected ref ({@link
-   *       #syncMayDelete}) is refused, so a protected ref cannot be deleted and then pushed again
-   *       with other content: the default branch, {@code main}, release branches, tags, and the
-   *       principal-bound branches ({@code external/*}, a person's or a workstation's, and {@code
-   *       maintenance/*}, qits-maintenance's bump runs').
+   *   <li>It never deletes a protected ref ({@link #syncMayDelete}): the default branch, {@code
+   *       main}, release branches and tags. So none of them can be deleted and then pushed again
+   *       with other content. Every other branch may be deleted, the short-lived source branches
+   *       {@code external/*} and {@code maintenance/*} included: a release pins its merged sha,
+   *       so deleting one and pushing it again rewrites nothing that shipped.
    * </ul>
    *
    * <p>Creating a ref and fast-forwarding one are accepted for every ref. A refusal refuses the
@@ -1105,13 +1105,11 @@ public class GitHostRoutes {
   static final List<String> SYNC_UNDELETABLE_PREFIXES =
       List.of(
           Constants.R_TAGS,
-          Constants.R_HEADS + "release/",
-          RefScopeHook.EXTERNAL_BRANCH_PREFIX,
-          RefScopeHook.MAINTENANCE_BRANCH_PREFIX);
+          Constants.R_HEADS + "release/");
 
   /**
-   * Whether the sync may delete {@code ref}: an ordinary branch, and never the default branch,
-   * {@code main} or anything under {@link #SYNC_UNDELETABLE_PREFIXES}.
+   * Whether the sync may delete {@code ref}: any branch except the default branch, {@code main}
+   * and anything under {@link #SYNC_UNDELETABLE_PREFIXES}. Never a tag or any other ref.
    */
   static boolean syncMayDelete(String ref, String defaultBranch) {
     if (ref == null || !ref.startsWith(Constants.R_HEADS)) {

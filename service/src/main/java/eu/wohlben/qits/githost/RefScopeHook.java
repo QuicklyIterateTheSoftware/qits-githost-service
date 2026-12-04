@@ -168,7 +168,7 @@ final class RefScopeHook {
     /**
      * TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential ({@link
      * SyncCredential}). Every ref, and no ref rule, protected branch or message check applies —
-     * but it never forces, never moves a tag and deletes only ordinary branches ({@code
+     * but it never forces, never moves a tag and never deletes a protected ref ({@code
      * GitHostRoutes.syncRefRules}).
      */
     SYNC

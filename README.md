@@ -173,9 +173,10 @@ token), the id-addressed storage scheme except `DELETE /git/<repoId>`, and every
 on this page — the rows above, the maintenance prefix, the default branch's protection and the
 commit message check. So that a leaked token cannot rewrite history, in one push or by a delete
 followed by a push, three rules still hold: every non-fast-forward update is refused, so is any move
-of a tag, and so is a delete of a protected ref — the default branch, `main`, `release/*`, tags,
-and the principal-bound `external/*` and `maintenance/*`. It may delete only ordinary branches. The
-sync reports a refused ref as a conflict and does not retry it.
+of a tag, and so is a delete of a protected ref — the default branch, `main`, `release/*` and tags.
+It may delete every other branch, the short-lived source branches `external/*` and `maintenance/*`
+included: a release pins its merged sha, so deleting one and pushing it again rewrites nothing that
+shipped. The sync reports a refused ref as a conflict and does not retry it.
 
 **`refs/heads/maintenance/*` belongs to qits-maintenance**, and that check comes before every row
 above, row 4 included. Its bump runs (`MaintenanceBump`, `ReleaseRequestAutomation`) rebuild those

@@ -25,8 +25,8 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
  *
  * <p>So a leaked credential cannot rewrite history, three rules still hold for it: no
  * non-fast-forward update, no move of a tag, and no delete of a protected ref (the default branch,
- * {@code main}, release branches, tags, {@code external/*} and {@code maintenance/*}). It may
- * delete only ordinary branches. See {@code GitHostRoutes.syncRefRules}.
+ * {@code main}, release branches and tags). It may delete any other branch, {@code external/*} and
+ * {@code maintenance/*} included. See {@code GitHostRoutes.syncRefRules}.
  */
 final class SyncCredential {
 

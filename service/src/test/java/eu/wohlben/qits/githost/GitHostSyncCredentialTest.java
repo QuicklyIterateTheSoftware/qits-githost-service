@@ -108,14 +108,31 @@ public class GitHostSyncCredentialTest {
     assertNull(sha("refs/heads/feature"));
   }
 
+  /** The short-lived source branches: the sync copies their delete like any branch's. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "refs/heads/external/qits-1",
+        "refs/heads/maintenance/automations/dependency-bump/r-1",
+        "refs/heads/maintenance/dependencies"
+      })
+  public void theSyncDeletesASourceBranch(String ref) throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", "HEAD:" + ref);
+
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", ":" + ref);
+
+    assertNull(sha(ref));
+  }
+
   /** Every protected ref: the sync may create it, but never delete it and push it again. */
   @ParameterizedTest
   @ValueSource(
       strings = {
         "refs/heads/release/r-1",
-        "refs/tags/v2",
-        "refs/heads/external/qits-1",
-        "refs/heads/maintenance/automations/dependency-bump/r-1"
+        "refs/tags/v2"
       })
   public void theServerRefusesTheSyncDeletingAProtectedRef(String ref) throws Exception {
     Path clone = Files.createTempDirectory("qits-githost-sync-clone");
