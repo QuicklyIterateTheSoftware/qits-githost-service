@@ -617,10 +617,9 @@ public class GitHostRoutes {
    * cutover.
    *
    * <p>Set, it demands the configured client's SELF-ROLE — {@code clients/<value>}, which qits-idp
-   * mints into that client's bearers and nobody else's — and <b>nothing else opens the scheme</b>.
-   * {@code qits:admin} and {@code qits:system} are deliberately not enough: the point is not that
-   * the caller is privileged, it is that the caller IS qits-projects. A storage id is not an address
-   * anything else may hold, and a 403 here is how that stops being advice.
+   * mints into that client's bearers and nobody else's — or {@code qits:system}. The owner's ruling
+   * (qits-3092) is that {@code qits:system} may call any API, and this scheme is one. {@code
+   * qits:admin} is not enough: a person reaching for a storage url still holds no address.
    *
    * <p>The role arrives through the ordinary quarkus-oidc groups plumbing, so there is nothing to
    * parse: the identity either carries it or it does not.
@@ -664,12 +663,9 @@ public class GitHostRoutes {
       // role, so it is refused here exactly as it was before the list existed.
       return refuse(rc, client);
     }
-    if (identity.hasRole(CLIENT_ROLE_PREFIX + client)) {
-      return false;
-    }
-    if (SyncCredential.heldBy(identity) && !"DELETE".equals(rc.request().method().name())) {
-      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync lists, creates, names, reads
-      // and pushes repositories by storage id on both hosts. It never deletes a repository.
+    if (identity.hasRole(CLIENT_ROLE_PREFIX + client)
+        || identity.hasRole(RefScopeHook.SYSTEM_ROLE)) {
+      // qits:system may call any API (owner ruling, qits-3092).
       return false;
     }
     for (String role : alsoAdmitted) {
@@ -1017,11 +1013,6 @@ public class GitHostRoutes {
    * rejected nothing, so a push is never walked just to be refused for a reason it already has.
    */
   private PreReceiveHook preReceiveHook(String repoId, RefScopeHook.Scope scope) {
-    if (scope.bypassesRefRules()) {
-      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync copies what the other host
-      // already accepted, within the limits syncRefRules enforces.
-      return (pack, commands) -> syncRefRules(repoId, pack, commands);
-    }
     PreReceiveHook protectedHook =
         protectedRefs.forRepository(repoId, scope.tokenBypassAllowed());
     PreReceiveHook messageHook = commitMessages.forRepository(repoId);
@@ -1039,88 +1030,6 @@ public class GitHostRoutes {
         messageHook.onPreReceive(pack, commands);
       }
     };
-  }
-
-  /**
-   * TEMPORARY (qits-3140, removed in qits-3158): what the githost sync credential may still not do,
-   * enforced here so that a leaked credential cannot rewrite history, in one push or in two.
-   *
-   * <ul>
-   *   <li>It never forces: every non-fast-forward update is refused.
-   *   <li>A tag never moves: every update of a {@code refs/tags/*} ref is refused.
-   *   <li>It deletes only ordinary branches. A delete of a protected ref ({@link
-   *       #syncMayDelete}) is refused, so a protected ref cannot be deleted and then pushed again
-   *       with other content: the default branch, {@code main}, release branches, tags, and the
-   *       principal-bound branches ({@code external/*}, a person's or a workstation's, and {@code
-   *       maintenance/*}, qits-maintenance's bump runs').
-   * </ul>
-   *
-   * <p>Creating a ref and fast-forwarding one are accepted for every ref. A refusal refuses the
-   * whole push. The sync reports a refused ref as a conflict and does not retry it.
-   */
-  static void syncRefRules(String repoId, ReceivePack pack, Collection<ReceiveCommand> commands) {
-    String defaultBranch;
-    try {
-      defaultBranch = pack.getRepository().getFullBranch();
-    } catch (IOException e) {
-      defaultBranch = null;
-    }
-    boolean refused = false;
-    for (ReceiveCommand command : commands) {
-      String ref = command.getRefName();
-      if (command.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
-        command.setResult(
-            ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
-            "the githost sync never forces: " + ref + " is not a fast-forward");
-        refused = true;
-      } else if (command.getType() == ReceiveCommand.Type.UPDATE
-          && ref.startsWith(Constants.R_TAGS)) {
-        command.setResult(
-            ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
-            "the githost sync never forces: " + ref + " is a tag, and tags never move");
-        refused = true;
-      } else if (command.getType() == ReceiveCommand.Type.DELETE
-          && !syncMayDelete(ref, defaultBranch)) {
-        command.setResult(
-            ReceiveCommand.Result.REJECTED_NODELETE,
-            "the githost sync never deletes a protected ref: " + ref);
-        refused = true;
-      }
-    }
-    if (refused) {
-      // All or nothing, as for every other refusal on this host.
-      for (ReceiveCommand command : commands) {
-        if (command.getResult() == ReceiveCommand.Result.NOT_ATTEMPTED) {
-          command.setResult(
-              ReceiveCommand.Result.REJECTED_OTHER_REASON,
-              "refused with the whole push, because another ref of it was refused");
-        }
-      }
-    }
-    LOG.infof(
-        "githost sync push to %s: %d ref(s)%s", repoId, commands.size(), refused ? ", refused" : "");
-  }
-
-  /** The refs the sync may never delete, by prefix. See {@link #syncRefRules}. */
-  static final List<String> SYNC_UNDELETABLE_PREFIXES =
-      List.of(
-          Constants.R_TAGS,
-          Constants.R_HEADS + "release/",
-          RefScopeHook.EXTERNAL_BRANCH_PREFIX,
-          RefScopeHook.MAINTENANCE_BRANCH_PREFIX);
-
-  /**
-   * Whether the sync may delete {@code ref}: an ordinary branch, and never the default branch,
-   * {@code main} or anything under {@link #SYNC_UNDELETABLE_PREFIXES}.
-   */
-  static boolean syncMayDelete(String ref, String defaultBranch) {
-    if (ref == null || !ref.startsWith(Constants.R_HEADS)) {
-      return false;
-    }
-    if (ref.equals(defaultBranch) || ref.equals(Constants.R_HEADS + "main")) {
-      return false;
-    }
-    return SYNC_UNDELETABLE_PREFIXES.stream().noneMatch(ref::startsWith);
   }
 
   private static RefScopeHook.Scope pushScope(RoutingContext rc) {

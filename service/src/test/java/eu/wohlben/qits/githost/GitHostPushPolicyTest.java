@@ -31,7 +31,7 @@ public class GitHostPushPolicyTest {
   public static class ShippedGitPolicy implements QuarkusTestProfile {
     @Override
     public Map<String, String> getConfigOverrides() {
-      return Map.of("quarkus.http.auth.permission.git.policy", "git-door");
+      return Map.of("quarkus.http.auth.permission.git.policy", "git");
     }
   }
 

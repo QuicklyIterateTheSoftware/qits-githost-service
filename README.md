@@ -48,7 +48,7 @@ health gate in `.config/qits/deployments.yml` moved with it.
 consumer holds — CI, the daemons, deploy pushes, humans. `/git/<repoId>` is **internal storage
 plumbing**, spoken by qits-projects and nothing else: it is what mints and mirrors, and a UUID clone
 url is never published. With `qits.githost.storage-client` configured, the id-addressed scheme is
-served only to that client's self-role (see Configuration).
+served only to that client's self-role and to `qits:system` (see Configuration).
 
 **The id-addressed CONTENT reads take one further list, and nothing else does.**
 `qits.githost.content-readers` names roles admitted to `GET /git/<repoId>/blob/…` and `…/tree/…`
@@ -161,21 +161,8 @@ that row 3 used to cover is gone with forward-auth (qits-1338, qits-1364). The b
 admin token holds `qits:agent` too, which would otherwise fall into row 1 or row 4 above — so this
 check runs before all four rows, from the token's groups alone, and refuses the whole push with
 `qits:desk-admin never pushes (qits-1621)`. The role is not added to
-`qits.githost.git-door.roles-allowed` above: the desk already fetches through `qits:agent`,
+`quarkus.http.auth.policy.git.roles-allowed` above: the desk already fetches through `qits:agent`,
 and this rule is what stops the push, not the path policy.
-
-**The githost sync credential (TEMPORARY, qits-3140; removed in qits-3158).** While the Java and
-the Go githost run side by side, qits-maintenance copies every push between them with a commissioned
-qits-idp token of context kind `githost-sync`. qits-idp gives that kind no role, so no other door on
-the platform admits it. Here it opens three things: the `/git/**` routes (`GitDoorPolicy`, policy
-`git-door`, which admits the six roles above from `qits.githost.git-door.roles-allowed` and this
-token), the id-addressed storage scheme except `DELETE /git/<repoId>`, and every ref past every rule
-on this page — the rows above, the maintenance prefix, the default branch's protection and the
-commit message check. So that a leaked token cannot rewrite history, in one push or by a delete
-followed by a push, three rules still hold: every non-fast-forward update is refused, so is any move
-of a tag, and so is a delete of a protected ref — the default branch, `main`, `release/*`, tags,
-and the principal-bound `external/*` and `maintenance/*`. It may delete only ordinary branches. The
-sync reports a refused ref as a conflict and does not retry it.
 
 **`refs/heads/maintenance/*` belongs to qits-maintenance**, and that check comes before every row
 above, row 4 included. Its bump runs (`MaintenanceBump`, `ReleaseRequestAutomation`) rebuild those
@@ -600,7 +587,7 @@ lineage, the retry budget). What this service owns is in
 | `QITS_RESOURCE_EVENTSTREAM_URL` / `_USERNAME` / `_PASSWORD` | The outbox's own database, from the qits-eventstream jar. |
 | `QITS_RESOURCE_IDP_URL` / `_CLIENT_ID` / `_CLIENT_SECRET` | This service's own qits-idp service client, from the `idp:client` resource: the `qits` oidc client (`quarkus.oidc-client.qits`) mints its `qits:system` bearer from them by client credentials. Without the variable the address falls back to the idp through the edge, `https://idp.qits.${QITS_DOMAIN}/idp` — never the `<env>-qits-idp` wire alias (qits-1330). The id defaults to `dev-qits-githost`, the secret to empty — a token request is then refused. Off under `%dev` and `%test`. |
 | `QITS_EVENTS_URL` | Where qits-events answers. Scheme, host and port, no path. |
-| `QITS_GITHOST_STORAGE_CLIENT` | The client id whose self-role (`clients/<value>`) opens the id-addressed scheme. Set it to qits-projects' service client and nothing else opens those routes — not `qits:admin`, not `qits:system`. Unset (shipped) leaves the scheme exactly as it was. |
+| `QITS_GITHOST_STORAGE_CLIENT` | The client id whose self-role (`clients/<value>`) opens the id-addressed scheme. Set it to qits-projects' service client; then only that client and `qits:system` (owner ruling qits-3092: `qits:system` may call any API) open those routes — not `qits:admin`. Unset (shipped) leaves the scheme exactly as it was. |
 | `QITS_REPOSITORIES_GIT_PROTECT_DEFAULT_BRANCH` | The default branch's seatbelt. Ships `false`. |
 | `QITS_REPOSITORIES_GIT_PUSH_TOKEN` | What `-o qits.token=<value>` must match. No default: unset means no token matches. Only a platform service client may present it (see "Who may push what"). |
 | `QITS_REPOSITORIES_GIT_MAX_NEGOTIATION_SIZE` | The largest fetch negotiation (`git-upload-pack` request body) this host buffers. Ships `64M`. A push has no size limit: receive-pack streams the pack into JGit and never buffers it (qits-2512). |

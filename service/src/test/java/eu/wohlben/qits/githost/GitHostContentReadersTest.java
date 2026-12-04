@@ -135,8 +135,8 @@ public class GitHostContentReadersTest {
 
   @Test
   public void andNothingElseOnThatSchemeMoved() {
-    // Receive-pack and the lifecycle stay as closed as they were: the list admits READERS.
-    assertTheRestOfTheSchemeAnswers(SYSTEM_ROLE, Response.Status.FORBIDDEN.getStatusCode());
+    // Receive-pack and the lifecycle stay as closed as they were: the list admits READERS. (A
+    // qits:system bearer opens the whole scheme anyway, by the qits-3092 ruling, not by the list.)
     assertTheRestOfTheSchemeAnswers(READER_CLIENT_ROLE, Response.Status.FORBIDDEN.getStatusCode());
   }
 
