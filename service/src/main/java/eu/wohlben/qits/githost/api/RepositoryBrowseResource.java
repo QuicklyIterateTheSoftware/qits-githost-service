@@ -53,7 +53,7 @@ import org.jboss.logging.Logger;
 
 /**
  * {@code GET /githost/api/repositories/{repoId}[/tags|/tree|/file|/raw|/loc]} — the browser plane's
- * content reads, for qits-spa-githost's per-repository Code pages and for any SPA that needs one
+ * content reads, for qits-landing-app's per-repository Code pages and for any SPA that needs one
  * file's bytes.
  *
  * <p><b>Why this exists beside {@code /git/…/tree|blob}.</b> Those live on the git wire's storage

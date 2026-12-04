@@ -30,10 +30,10 @@ import org.jboss.logging.Logger;
  *
  * <p><b>Why this exists beside {@code GET /git}.</b> Both are storage views; that one is a wire the
  * platform's machines read, with its prefix a literal because git owns the spelling, and this is the
- * browser's surface, under the service's gateway segment with the SPA. It answers <b>records</b> —
+ * browser's surface, under the service's gateway segment. It answers <b>records</b> —
  * so a field can be added here without touching a contract every machine caller depends on.
  *
- * <p><b>The contract with qits-spa-githost is one field.</b> {@code id} is guaranteed; the client
+ * <p><b>The contract with qits-landing-app is one field.</b> {@code id} is guaranteed; the client
  * renders whatever else arrives as a label and a value and assumes nothing about it. So a field is
  * added here when it is honest and cheap, and never as a placeholder — an empty column is the client
  * claiming the service answered "nothing" when it answered nothing at all.

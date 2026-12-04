@@ -15,13 +15,10 @@
          `git-storage` engine's packs and reftables into qits-blobstore, the schema those adapters'
          rows live in, and the publisher that turns a post-receive hook into platform events.
 
-         FOUR SURFACES ON ONE PORT, and the git one is still the reason the others are shaped as
+         THREE SURFACES ON ONE PORT, and the git one is still the reason the others are shaped as
          they are: /git/** is the wire protocol spoken by `git` (raw Vert.x routes, a literal
-         prefix no config key moves), /githost/api is JAX-RS, /githost/ is the Angular client
-         Quinoa builds out of src/main/webui (the qits-spa-githost submodule), and /githost/q is
-         Quarkus' own non-application root, health included.
-
-         The SPA is why quarkus-undertow must stay out — see the quinoa dependency below.
+         prefix no config key moves), /githost/api is JAX-RS, and /githost/q is Quarkus' own
+         non-application root, health included. The UI lives in qits-landing-app.
 
          The adapters can only live HERE: `git-storage` declares the two ports and may not depend on
          qits-blobstore, qits-blobstore knows nothing of git, and this is the one module that
@@ -127,19 +124,6 @@
                  (OpenApiSchemaExportTest), which consumers generate their clients from. -->
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-smallrye-openapi</artifactId>
-        </dependency>
-        <dependency>
-            <!-- The SPA. Quinoa runs the npm build in src/main/webui (the qits-spa-githost
-                 submodule) during augmentation and serves the result as static resources — see the
-                 quarkus.quinoa.* block in application.properties for the paths.
-
-                 It is why quarkus-undertow must stay out: Quinoa's production static serving goes
-                 through Quarkus' own static-resource route, which undertow's servlet stack takes
-                 over and then cannot find (the monorepo's
-                 docs/issues/2026-07-15_packaged-spa-not-served.md). Every git wire here is a raw
-                 Vert.x route, which is what keeps that dependency absent. -->
-            <groupId>io.quarkiverse.quinoa</groupId>
-            <artifactId>quarkus-quinoa</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>

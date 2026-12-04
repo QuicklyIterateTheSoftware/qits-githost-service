@@ -280,7 +280,7 @@ class GoldenMasterRecordingTest {
               200,
               "$.repositories",
               null),
-          // --- the browser plane's own catalogue (qits-githost-frontend) ------------------------
+          // --- the browser plane's own catalogue (qits-landing-app) ------------------------
           new Interaction(
               ProviderStates.TWO_REPOSITORIES,
               "listRepositories",
@@ -567,7 +567,7 @@ class GoldenMasterRecordingTest {
               BY_ID + "/tags",
               409,
               TAG_BODY),
-          // the read half of the tags door (qits-githost-frontend's tag dropdown)
+          // the read half of the tags door (qits-landing-app's tag dropdown)
           new Interaction(
               ProviderStates.A_REPOSITORY_WITH_THE_RELEASE_TAG,
               "listTags",

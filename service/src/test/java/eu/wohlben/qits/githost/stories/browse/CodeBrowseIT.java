@@ -27,7 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
- * The other reader this host has: a person with a browser, on the Code page of qits-spa-githost.
+ * The other reader this host has: a person with a browser, on the Code page of qits-landing-app.
  *
  * <p>Its own category, because it is a different plane with a different contract. The git wire
  * answers a protocol; this answers <b>records</b> — a repository's branches, a whole tree in one

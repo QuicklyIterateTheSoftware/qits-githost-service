@@ -224,8 +224,8 @@ public class GitHostRoutes {
    * The mount point. It was {@code /artifacts/git} while the host lived inside qits-artifacts;
    * standing alone it drops the borrowed prefix, because qits-gateway routes VERBATIM by prefix.
    *
-   * <p><b>It is not this service's segment.</b> The segment is {@code /githost} — the SPA, the REST
-   * API and the non-application root are all under it — and {@code /git} is an EXTRA prefix on the
+   * <p><b>It is not this service's segment.</b> The segment is {@code /githost} — the REST API and the
+   * non-application root are both under it — and {@code /git} is an EXTRA prefix on the
    * same gateway entry, carried because git owns this spelling and no config key can move it.
    *
    * <p>Git treats whatever comes before the suffixes as an opaque base and appends {@code

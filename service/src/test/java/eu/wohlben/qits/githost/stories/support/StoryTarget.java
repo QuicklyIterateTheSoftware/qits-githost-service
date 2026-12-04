@@ -73,7 +73,7 @@ public final class StoryTarget {
     this.root = root.endsWith("/") ? root : root + "/";
   }
 
-  /** The host root — where the SPA is served. */
+  /** The host root. */
   public String root() {
     return root;
   }

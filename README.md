@@ -21,25 +21,21 @@ is an env service, so an env-scoped git host is the consistent shape.
 |---|---|
 | `git-storage` | The storage engine: a JGit `DfsRepository` whose packs, pack indexes and reftables are content-addressed blobs. A plain library jar with ONE FRAMEWORK compile dependency (JGit), plus qits-id-core (platform infrastructure, `Ids.newId()` for the pack name), and two ports it declares and does not implement. |
 | `githost-events` | The event vocabulary. Depends on `qits-eventstream` and qits-id-core (platform infrastructure, `Ids.newId()` for each event's id) and nothing else. **This is the jar a consumer depends on.** |
-| `service` | The deployable: the Vert.x routes, the REST API, the Angular client (`src/main/webui`, the `qits-githost-frontend` submodule, served by Quinoa), the two port adapters over `qits-blobstore`, the schema, and the publisher. |
+| `service` | The deployable: the Vert.x routes, the REST API, the two port adapters over `qits-blobstore`, the schema, and the publisher. |
 
 ## Addresses
 
-Four surfaces, one port, one host. **`githost.<env>.<domain>` is this service's own host**, and it
-serves the client at its root. `/githost` stays this service's machine segment and `/git` the wire
+Three surfaces, one port, one host. **`githost.<env>.<domain>` is this service's own host**. Its
+root `/` serves nothing: the UI is qits-landing-app. `/githost` stays this service's machine segment and `/git` the wire
 protocol's; the edge path-routes both on every host, so nothing that names them has to move.
 
 | Address | What it is |
 |---|---|
 | `/git/**` | The git wire protocol. Plain Vert.x routes, the prefix a literal in `GitHostRoutes` — git treats the base as opaque, so no config key can move it. |
 | `/githost/api/**` | The REST API (`quarkus.rest.path`), read by the client and by nothing that speaks git. |
-| `/` | The Angular client, built and served by Quinoa out of `service/src/main/webui` (the `qits-githost-frontend` submodule). The old bare-`/githost` trailing-slash wart (upstream quinoa #960) went with the move to the root. |
 | `/githost/q/**` | Quarkus' non-application root: health, and nothing else here. |
 
-Because the client sits at the root, `/git` and `/bootstrap-git` are inside the SPA fallback's reach
-for the first time. `quarkus.quinoa.ignored-path-prefixes` therefore lists all three absolutely —
-`/githost,/git,/bootstrap-git` — so a mistyped machine path is a 404 rather than a web page a git
-client would read as a ref advertisement.
+A path no route serves answers 404.
 
 It **was** `/git/q` for the non-application root, when `/git` was read as the whole segment. The
 health gate in `.config/qits/deployments.yml` moved with it.
@@ -503,14 +499,6 @@ and echoed — on the body of a merge, a commit and a tag, as query parameters o
 no body; a caller that omits them is announced with neither. A write that moved nothing
 (`unchanged`) announces nothing, and an announcer's failure is logged and never fails the door.
 
-### The client
-
-`service/src/main/webui` is the `qits-githost-frontend` submodule, an Angular 21 SPA that Quinoa builds
-during `mvn package` and serves at `/`. Its `baseHref` is `"/"` and the pairing is spelled in two
-repositories — here as `quarkus.quinoa.ui-root-path`, there in `angular.json` — so a mismatch serves
-a page whose every asset 404s. `docs/project-setup-quinoa-angular.md` in the superproject is
-the doctrine; `application.properties` carries the per-key reasoning.
-
 ## Events
 
 A push publishes through `QitsEventBus` — the qits-eventstream outbox, so a consumer that was down
@@ -631,13 +619,6 @@ step of the composed pipeline does and a step cannot declare otherwise: a red ve
 for the fold and holds it. Both image builds run `--network host` with `--build-arg QITS_DOMAIN=…`, because
 `qits-eventstream` exists only in the platform's own Maven repository (`registry.qits.$QITS_DOMAIN`)
 and a docker build reaches no other address for it.
-
-**Each image build is one step with two halves**, and the split is not cosmetic: the client depends on
-`@qits/ui-components`, which lives only on the platform's own npm registry, and a docker `RUN` can
-reach that registry by no address at all. So the step container builds the bundle first, and the
-image build packages one that already exists — its Quinoa install/ci/build commands are neutered to
-`--version`, and a missing bundle is a red build at a `test -f` guard rather than an image that
-boots and serves `/` as a 404.
 
 `.config/qits/deployments.yml` is the deploy answer: **an environment service** — every tier
 runs its own git host, and a released version is deployed into a tier by a Deployment Request, never
@@ -779,13 +760,7 @@ collect both, and there is not one yet.
 
 ## Building
 
-**Clone AND initialise the submodule.** `verify` runs `package` on its way to failsafe, and
-`package` is where Quinoa builds the client — an uninitialised `service/src/main/webui` is an empty
-directory, which Quinoa stops on (`No package.json found in Web UI directory`).
-
 ```
-git submodule update --init service/src/main/webui
-(cd service/src/main/webui && npm ci)
 ./mvnw -B verify
 ```
 
@@ -799,18 +774,8 @@ or per git client (`gitAs`). `quarkus:dev` needs a bearer for the same reason, f
 `curl -H "Authorization: Bearer $(qits-token qits-platform)" ...` or the `qits` CLI — with the
 tenant switched back on (`-Dquarkus.oidc.tenant-enabled=true`; the shipped `%dev` turns it off).
 
-`mvn test` alone needs neither node nor the submodule: Quinoa is disabled by default in test mode.
-That is also why no `@QuarkusTest` can prove anything about what `/` serves — only the packaged
-artifact can, and this service needs both its databases to boot, so those probes ride a platform
-bootstrap. After the root-path flip the list to run is: `/` → 200 HTML with `<base href="/">`, a
-deep link → `index.html`, `/githost/api/nope` and `/githost/q/nope` → 404 never HTML, and a mistyped
-`/git/…` or `/bootstrap-git/…` → 404, which is the half the absolute `ignored-path-prefixes` list
-now carries. `/githost/q/health/ready` → UP.
-
-`npm ci` needs the platform's npm registries (`https://registry.qits.$QITS_DOMAIN/artifacts/npm/npm/`
-for the `@qits` scope, `https://mirror.qits.$QITS_DOMAIN/npm/npmjs/` for the npmjs cache — the
-client's committed `.npmrc`); Quinoa itself reuses the `node_modules` it finds and runs the host's
-node.
+`/githost/q/health/ready` → UP is the probe a platform bootstrap runs on the packaged artifact,
+which needs both its databases to boot.
 
 Otherwise the build needs no docker: the suite drives the real `git` CLI against the in-process
 routes and — in the userflow ITs — the real `git` and `curl` against the packaged artifact on a
