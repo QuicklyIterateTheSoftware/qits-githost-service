@@ -3,6 +3,7 @@ package eu.wohlben.qits.githost;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -105,16 +106,54 @@ public class GitHostSyncCredentialTest {
   }
 
   @Test
-  public void theSyncNeverForces() throws Exception {
+  public void theServerRefusesTheSyncAForcedPush() throws Exception {
     Path clone = Files.createTempDirectory("qits-githost-sync-clone");
     Files.delete(clone);
     GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
-    String before = sha("refs/heads/main");
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", "HEAD:refs/heads/feature");
+    String main = sha("refs/heads/main");
     GitHostFixture.rewriteTip(clone, "rewritten");
 
-    GitHostFixture.gitExpectingFailureAs(SYNC, clone, "git", "push", "origin", "HEAD:main");
+    // --force: the client asks for it, so only the server's rule can stop it.
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            SYNC, clone, "git", "push", "--force", "origin", "HEAD:main", "HEAD:feature");
 
-    assertEquals(before, sha("refs/heads/main"));
+    assertTrue(refusal.contains("never forces"), refusal);
+    assertEquals(main, sha("refs/heads/main"));
+    assertEquals(main, sha("refs/heads/feature"));
+  }
+
+  @Test
+  public void theServerRefusesTheSyncMovingATag() throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    GitHostFixture.gitAs(SYNC, clone, "git", "tag", "v1");
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", "refs/tags/v1");
+    String tagged = sha("refs/tags/v1");
+    GitHostFixture.commitFile(clone, "next.txt", "next\n", "next");
+    GitHostFixture.gitAs(SYNC, clone, "git", "tag", "-f", "v1");
+
+    GitHostFixture.gitExpectingFailureAs(
+        SYNC, clone, "git", "push", "--force", "origin", "refs/tags/v1");
+
+    assertEquals(tagged, sha("refs/tags/v1"));
+  }
+
+  @Test
+  public void theServerRefusesTheSyncDeletingTheDefaultBranch() throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    String main = sha("refs/heads/main");
+
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            SYNC, clone, "git", "push", "origin", ":refs/heads/main");
+
+    assertTrue(refusal.contains("never deletes the default branch"), refusal);
+    assertEquals(main, sha("refs/heads/main"));
   }
 
   @Test

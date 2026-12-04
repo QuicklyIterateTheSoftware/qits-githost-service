@@ -171,7 +171,9 @@ the platform admits it. Here it opens three things: the `/git/**` routes (`GitDo
 `git-door`, which admits the six roles above from `qits.githost.git-door.roles-allowed` and this
 token), the id-addressed storage scheme except `DELETE /git/<repoId>`, and every ref past every rule
 on this page — the rows above, the maintenance prefix, the default branch's protection and the
-commit message check. It never forces: its client reports a non-fast-forward as a conflict.
+commit message check. Two rules still hold, so a leaked token cannot rewrite history: every
+non-fast-forward update is refused, so is any move of a tag, and so is a delete of the default branch.
+Every other delete is allowed, because the sync copies deleted branches and tags.
 
 **`refs/heads/maintenance/*` belongs to qits-maintenance**, and that check comes before every row
 above, row 4 included. Its bump runs (`MaintenanceBump`, `ReleaseRequestAutomation`) rebuild those

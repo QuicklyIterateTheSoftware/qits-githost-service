@@ -1021,8 +1021,7 @@ public class GitHostRoutes {
       // TEMPORARY (qits-3140, removed in qits-3158): the githost sync copies what the other host
       // already accepted. It never forces: its client refuses a non-fast-forward and reports it as
       // a conflict instead.
-      return (pack, commands) ->
-          LOG.infof("githost sync push to %s: %d ref(s)", repoId, commands.size());
+      return (pack, commands) -> syncRefRules(repoId, pack, commands);
     }
     PreReceiveHook protectedHook =
         protectedRefs.forRepository(repoId, scope.tokenBypassAllowed());
@@ -1041,6 +1040,55 @@ public class GitHostRoutes {
         messageHook.onPreReceive(pack, commands);
       }
     };
+  }
+
+  /**
+   * TEMPORARY (qits-3140, removed in qits-3158): the two rules the githost sync credential still
+   * meets, enforced here so that a leaked credential cannot rewrite history either. It never forces:
+   * every non-fast-forward update is refused, and so is any move of a tag. It never deletes the
+   * repository's default branch. Every other ref, delete included, is accepted.
+   */
+  static void syncRefRules(String repoId, ReceivePack pack, Collection<ReceiveCommand> commands) {
+    String defaultBranch;
+    try {
+      defaultBranch = pack.getRepository().getFullBranch();
+    } catch (IOException e) {
+      defaultBranch = null;
+    }
+    boolean refused = false;
+    for (ReceiveCommand command : commands) {
+      if (command.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
+        command.setResult(
+            ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
+            "the githost sync never forces: " + command.getRefName() + " is not a fast-forward");
+        refused = true;
+      } else if (command.getType() == ReceiveCommand.Type.UPDATE
+          && command.getRefName().startsWith("refs/tags/")) {
+        command.setResult(
+            ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
+            "the githost sync never forces: " + command.getRefName() + " is a tag, and tags never"
+                + " move");
+        refused = true;
+      } else if (command.getType() == ReceiveCommand.Type.DELETE
+          && command.getRefName().equals(defaultBranch)) {
+        command.setResult(
+            ReceiveCommand.Result.REJECTED_NODELETE,
+            "the githost sync never deletes the default branch " + defaultBranch);
+        refused = true;
+      }
+    }
+    if (refused) {
+      // All or nothing, as for every other refusal on this host.
+      for (ReceiveCommand command : commands) {
+        if (command.getResult() == ReceiveCommand.Result.NOT_ATTEMPTED) {
+          command.setResult(
+              ReceiveCommand.Result.REJECTED_OTHER_REASON,
+              "refused with the whole push, because another ref of it was refused");
+        }
+      }
+    }
+    LOG.infof(
+        "githost sync push to %s: %d ref(s)%s", repoId, commands.size(), refused ? ", refused" : "");
   }
 
   private static RefScopeHook.Scope pushScope(RoutingContext rc) {
