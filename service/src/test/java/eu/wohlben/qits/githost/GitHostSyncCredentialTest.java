@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential ({@link SyncCredential})
@@ -93,6 +95,7 @@ public class GitHostSyncCredentialTest {
         "origin",
         "HEAD:refs/heads/main",
         "HEAD:refs/heads/maintenance/dependencies",
+        "HEAD:refs/heads/feature",
         "refs/tags/v1");
 
     String head = GitHostFixture.head(clone);
@@ -100,9 +103,33 @@ public class GitHostSyncCredentialTest {
     assertEquals(head, sha("refs/heads/maintenance/dependencies"));
     assertEquals(head, sha("refs/tags/v1"));
 
-    GitHostFixture.gitAs(
-        SYNC, clone, "git", "push", "origin", ":refs/heads/maintenance/dependencies");
-    assertNull(sha("refs/heads/maintenance/dependencies"));
+    // An ordinary branch is the one kind of ref the sync may delete.
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", ":refs/heads/feature");
+    assertNull(sha("refs/heads/feature"));
+  }
+
+  /** Every protected ref: the sync may create it, but never delete it and push it again. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "refs/heads/release/r-1",
+        "refs/tags/v2",
+        "refs/heads/external/qits-1",
+        "refs/heads/maintenance/automations/dependency-bump/r-1"
+      })
+  public void theServerRefusesTheSyncDeletingAProtectedRef(String ref) throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    GitHostFixture.gitAs(SYNC, clone, "git", "push", "origin", "HEAD:" + ref);
+    String before = sha(ref);
+
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            SYNC, clone, "git", "push", "origin", ":" + ref, ":refs/heads/ordinary");
+
+    assertTrue(refusal.contains("never deletes a protected ref"), refusal);
+    assertEquals(before, sha(ref));
   }
 
   @Test
@@ -152,7 +179,7 @@ public class GitHostSyncCredentialTest {
         GitHostFixture.gitExpectingFailureAs(
             SYNC, clone, "git", "push", "origin", ":refs/heads/main");
 
-    assertTrue(refusal.contains("never deletes the default branch"), refusal);
+    assertTrue(refusal.contains("never deletes a protected ref"), refusal);
     assertEquals(main, sha("refs/heads/main"));
   }
 

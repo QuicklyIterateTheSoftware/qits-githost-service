@@ -23,9 +23,10 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
  *       ({@link CommitMessageHook}). It copies history the other host already accepted.
  * </ul>
  *
- * <p>Two rules still hold for it, so a leaked credential cannot rewrite history: every
- * non-fast-forward update is refused (the sync never forces; it reports such a ref as a conflict),
- * and so is a delete of the repository's default branch. See {@code GitHostRoutes.syncRefRules}.
+ * <p>So a leaked credential cannot rewrite history, three rules still hold for it: no
+ * non-fast-forward update, no move of a tag, and no delete of a protected ref (the default branch,
+ * {@code main}, release branches, tags, {@code external/*} and {@code maintenance/*}). It may
+ * delete only ordinary branches. See {@code GitHostRoutes.syncRefRules}.
  */
 final class SyncCredential {
 

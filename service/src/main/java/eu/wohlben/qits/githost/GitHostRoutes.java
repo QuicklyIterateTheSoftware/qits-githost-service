@@ -1019,8 +1019,7 @@ public class GitHostRoutes {
   private PreReceiveHook preReceiveHook(String repoId, RefScopeHook.Scope scope) {
     if (scope.bypassesRefRules()) {
       // TEMPORARY (qits-3140, removed in qits-3158): the githost sync copies what the other host
-      // already accepted. It never forces: its client refuses a non-fast-forward and reports it as
-      // a conflict instead.
+      // already accepted, within the limits syncRefRules enforces.
       return (pack, commands) -> syncRefRules(repoId, pack, commands);
     }
     PreReceiveHook protectedHook =
@@ -1043,10 +1042,21 @@ public class GitHostRoutes {
   }
 
   /**
-   * TEMPORARY (qits-3140, removed in qits-3158): the two rules the githost sync credential still
-   * meets, enforced here so that a leaked credential cannot rewrite history either. It never forces:
-   * every non-fast-forward update is refused, and so is any move of a tag. It never deletes the
-   * repository's default branch. Every other ref, delete included, is accepted.
+   * TEMPORARY (qits-3140, removed in qits-3158): what the githost sync credential may still not do,
+   * enforced here so that a leaked credential cannot rewrite history, in one push or in two.
+   *
+   * <ul>
+   *   <li>It never forces: every non-fast-forward update is refused.
+   *   <li>A tag never moves: every update of a {@code refs/tags/*} ref is refused.
+   *   <li>It deletes only ordinary branches. A delete of a protected ref ({@link
+   *       #syncMayDelete}) is refused, so a protected ref cannot be deleted and then pushed again
+   *       with other content: the default branch, {@code main}, release branches, tags, and the
+   *       principal-bound branches ({@code external/*}, a person's or a workstation's, and {@code
+   *       maintenance/*}, qits-maintenance's bump runs').
+   * </ul>
+   *
+   * <p>Creating a ref and fast-forwarding one are accepted for every ref. A refusal refuses the
+   * whole push. The sync reports a refused ref as a conflict and does not retry it.
    */
   static void syncRefRules(String repoId, ReceivePack pack, Collection<ReceiveCommand> commands) {
     String defaultBranch;
@@ -1057,23 +1067,23 @@ public class GitHostRoutes {
     }
     boolean refused = false;
     for (ReceiveCommand command : commands) {
+      String ref = command.getRefName();
       if (command.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
         command.setResult(
             ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
-            "the githost sync never forces: " + command.getRefName() + " is not a fast-forward");
+            "the githost sync never forces: " + ref + " is not a fast-forward");
         refused = true;
       } else if (command.getType() == ReceiveCommand.Type.UPDATE
-          && command.getRefName().startsWith("refs/tags/")) {
+          && ref.startsWith(Constants.R_TAGS)) {
         command.setResult(
             ReceiveCommand.Result.REJECTED_NONFASTFORWARD,
-            "the githost sync never forces: " + command.getRefName() + " is a tag, and tags never"
-                + " move");
+            "the githost sync never forces: " + ref + " is a tag, and tags never move");
         refused = true;
       } else if (command.getType() == ReceiveCommand.Type.DELETE
-          && command.getRefName().equals(defaultBranch)) {
+          && !syncMayDelete(ref, defaultBranch)) {
         command.setResult(
             ReceiveCommand.Result.REJECTED_NODELETE,
-            "the githost sync never deletes the default branch " + defaultBranch);
+            "the githost sync never deletes a protected ref: " + ref);
         refused = true;
       }
     }
@@ -1089,6 +1099,28 @@ public class GitHostRoutes {
     }
     LOG.infof(
         "githost sync push to %s: %d ref(s)%s", repoId, commands.size(), refused ? ", refused" : "");
+  }
+
+  /** The refs the sync may never delete, by prefix. See {@link #syncRefRules}. */
+  static final List<String> SYNC_UNDELETABLE_PREFIXES =
+      List.of(
+          Constants.R_TAGS,
+          Constants.R_HEADS + "release/",
+          RefScopeHook.EXTERNAL_BRANCH_PREFIX,
+          RefScopeHook.MAINTENANCE_BRANCH_PREFIX);
+
+  /**
+   * Whether the sync may delete {@code ref}: an ordinary branch, and never the default branch,
+   * {@code main} or anything under {@link #SYNC_UNDELETABLE_PREFIXES}.
+   */
+  static boolean syncMayDelete(String ref, String defaultBranch) {
+    if (ref == null || !ref.startsWith(Constants.R_HEADS)) {
+      return false;
+    }
+    if (ref.equals(defaultBranch) || ref.equals(Constants.R_HEADS + "main")) {
+      return false;
+    }
+    return SYNC_UNDELETABLE_PREFIXES.stream().noneMatch(ref::startsWith);
   }
 
   private static RefScopeHook.Scope pushScope(RoutingContext rc) {
