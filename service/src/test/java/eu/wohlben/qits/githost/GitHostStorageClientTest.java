@@ -26,9 +26,8 @@ import org.junit.jupiter.api.Test;
  * qits-idp mints into that client's bearers and into nobody else's — so this is not "another
  * privilege to grant", it is "the caller IS qits-projects".
  *
- * <p><b>{@code qits:admin} and {@code qits:system} do not open it, and that is the point.</b> The
- * platform's privileged roles are exactly what a caller reaching for a storage url would be holding;
- * if they worked, the scheme would be internal by convention and not by construction.
+ * <p><b>{@code qits:admin} does not open it.</b> {@code qits:system} does: the owner's ruling
+ * (qits-3092) is that {@code qits:system} may call any API.
  *
  * <p>{@link GitHostTest} covers the UNSET arm — every id-addressed route there is served under the
  * class-wide policy alone, which is what a live platform runs until the cutover.
@@ -156,9 +155,10 @@ public class GitHostStorageClientTest {
     assertIdAddressedRoutesAnswer("qits:admin", Response.Status.FORBIDDEN.getStatusCode());
   }
 
+  /** The owner's ruling (qits-3092): qits:system may call any API, this scheme included. */
   @Test
-  public void aSystemTokenDoesNotOpenItEither() {
-    assertIdAddressedRoutesAnswer("qits:system", Response.Status.FORBIDDEN.getStatusCode());
+  public void aSystemTokenOpensTheWholeIdAddressedScheme() {
+    assertIdAddressedRoutesAnswer("qits:system", Response.Status.OK.getStatusCode());
 
     withRoles("qits:system")
         .contentType(ContentType.JSON)
@@ -166,19 +166,14 @@ public class GitHostStorageClientTest {
         .when()
         .put("/git/" + UUID.randomUUID())
         .then()
-        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
-    withRoles("qits:system")
-        .when()
-        .post("/git/" + repoId + "/git-receive-pack")
-        .then()
-        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
+        .statusCode(Response.Status.CREATED.getStatusCode());
   }
 
   @Test
   public void theRefusalNamesTheAddressToUseInstead() {
     // A 403 a caller cannot act on would send them looking for a missing grant. The one thing to do
     // about this refusal is to stop holding a storage id, so the message says so.
-    withRoles("qits:system")
+    withRoles("qits:admin")
         .when()
         .get("/git/" + repoId + "/info/refs?service=git-upload-pack")
         .then()

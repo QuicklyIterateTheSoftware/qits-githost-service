@@ -617,10 +617,9 @@ public class GitHostRoutes {
    * cutover.
    *
    * <p>Set, it demands the configured client's SELF-ROLE — {@code clients/<value>}, which qits-idp
-   * mints into that client's bearers and nobody else's — and <b>nothing else opens the scheme</b>.
-   * {@code qits:admin} and {@code qits:system} are deliberately not enough: the point is not that
-   * the caller is privileged, it is that the caller IS qits-projects. A storage id is not an address
-   * anything else may hold, and a 403 here is how that stops being advice.
+   * mints into that client's bearers and nobody else's — or {@code qits:system}. The owner's ruling
+   * (qits-3092) is that {@code qits:system} may call any API, and this scheme is one. {@code
+   * qits:admin} is not enough: a person reaching for a storage url still holds no address.
    *
    * <p>The role arrives through the ordinary quarkus-oidc groups plumbing, so there is nothing to
    * parse: the identity either carries it or it does not.
@@ -664,7 +663,9 @@ public class GitHostRoutes {
       // role, so it is refused here exactly as it was before the list existed.
       return refuse(rc, client);
     }
-    if (identity.hasRole(CLIENT_ROLE_PREFIX + client)) {
+    if (identity.hasRole(CLIENT_ROLE_PREFIX + client)
+        || identity.hasRole(RefScopeHook.SYSTEM_ROLE)) {
+      // qits:system may call any API (owner ruling, qits-3092).
       return false;
     }
     for (String role : alsoAdmitted) {
