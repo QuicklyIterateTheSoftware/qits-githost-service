@@ -34,9 +34,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
  *
  * <p><b>The pinned pacts</b> are the test-scope {@code eu.wohlben.qits:<consumer>-pacts-qits-githost-service}
  * dependencies in {@code service/pom.xml} — today seven: qits-projects-service's, qits-ci-service's,
- * qits-deployments-service's, qits-maintenance-service's and qits-bootstrap-cli's, and the two
- * frontends that render a repository file through {@code @qits/ui-components}, qits-ci-frontend's
- * and qits-projects-frontend's (ticket qits-1284). A frontend's jar holds the pact the library
+ * qits-deployments-service's, qits-maintenance-service's, qits-bootstrap-cli's and
+ * qits-landing-app's, and qits-projects-frontend's, the frontend that renders a repository file
+ * through {@code @qits/ui-components} (ticket qits-1284; qits-ci-frontend's went with that
+ * frontend in qits-3062). A frontend's jar holds the pact the library
  * writes on its behalf, {@code pacts/<frontend>_qits-ui-components-jslib_qits-githost-service.json}:
  * the consumer is still the frontend, and the library shows only in the file name and in each
  * interaction's {@code comments.references.qits-via}.
