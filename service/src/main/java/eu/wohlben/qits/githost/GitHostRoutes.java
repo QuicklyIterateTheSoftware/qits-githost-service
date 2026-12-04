@@ -667,6 +667,11 @@ public class GitHostRoutes {
     if (identity.hasRole(CLIENT_ROLE_PREFIX + client)) {
       return false;
     }
+    if (SyncCredential.heldBy(identity) && !"DELETE".equals(rc.request().method().name())) {
+      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync lists, creates, names, reads
+      // and pushes repositories by storage id on both hosts. It never deletes a repository.
+      return false;
+    }
     for (String role : alsoAdmitted) {
       if (identity.hasRole(role)) {
         return false;
@@ -1012,6 +1017,13 @@ public class GitHostRoutes {
    * rejected nothing, so a push is never walked just to be refused for a reason it already has.
    */
   private PreReceiveHook preReceiveHook(String repoId, RefScopeHook.Scope scope) {
+    if (scope.bypassesRefRules()) {
+      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync copies what the other host
+      // already accepted. It never forces: its client refuses a non-fast-forward and reports it as
+      // a conflict instead.
+      return (pack, commands) ->
+          LOG.infof("githost sync push to %s: %d ref(s)", repoId, commands.size());
+    }
     PreReceiveHook protectedHook =
         protectedRefs.forRepository(repoId, scope.tokenBypassAllowed());
     PreReceiveHook messageHook = commitMessages.forRepository(repoId);

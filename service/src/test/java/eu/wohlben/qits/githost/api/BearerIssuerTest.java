@@ -56,7 +56,7 @@ class BearerIssuerTest {
       return Map.of(
           "quarkus.oidc.tenant-enabled", "true",
           "qits.auth.machine.required", "true",
-          "quarkus.http.auth.permission.git.policy", "git",
+          "quarkus.http.auth.permission.git.policy", "git-door",
           "quarkus.oidc.auth-server-url", idp.baseUrl());
     }
   }

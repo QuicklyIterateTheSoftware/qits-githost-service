@@ -365,6 +365,26 @@ class RefScopeHookTest {
     assertEquals(ReceiveCommand.Result.NOT_ATTEMPTED, tag.getResult());
   }
 
+  /** TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential. */
+  @Test
+  void theSyncCredentialMayTouchEveryRefAndSkipsTheRefRules() {
+    Scope scope = scopeOf(jwt(List.of(), Map.of("context_kind", "githost-sync")));
+
+    assertEquals(Rule.SYNC, scope.rule());
+    assertTrue(scope.bypassesRefRules());
+    assertFalse(scope.tokenBypassAllowed());
+    ReceiveCommand main = create("refs/heads/main");
+    ReceiveCommand group = create(GROUP_BRANCH);
+    ReceiveCommand tag = create("refs/tags/v1");
+    assertFalse(rejectOutsideScope(List.of(main, group, tag), scope));
+    assertEquals(ReceiveCommand.Result.NOT_ATTEMPTED, group.getResult());
+
+    assertEquals(
+        Rule.DESK_ADMIN,
+        scopeOf(jwt(List.of("qits:desk-admin"), Map.of("context_kind", "githost-sync"))).rule());
+    assertFalse(scopeOf(jwt(List.of(), Map.of("context_kind", "ci-run"))).bypassesRefRules());
+  }
+
   @Test
   void onlyRuleFourMayUseThePushToken() {
     assertTrue(scopeOf(jwt(List.of("qits:system"), Map.of())).tokenBypassAllowed());

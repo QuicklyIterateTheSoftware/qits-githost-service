@@ -1,0 +1,162 @@
+package eu.wohlben.qits.githost;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import jakarta.inject.Inject;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential ({@link SyncCredential})
+ * against the shipped door, the storage-client guard and the default branch's protection, all on.
+ *
+ * <p>The token holds no role, as qits-idp issues it. It opens the git routes and the storage
+ * scheme, pushes any ref past every ref rule, and opens nothing else.
+ */
+@QuarkusTest
+@TestProfile(GitHostSyncCredentialTest.ShippedGuards.class)
+public class GitHostSyncCredentialTest {
+
+  public static class ShippedGuards implements QuarkusTestProfile {
+    @Override
+    public Map<String, String> getConfigOverrides() {
+      return Map.of(
+          "quarkus.http.auth.permission.git.policy", GitDoorPolicy.NAME,
+          "qits.githost.storage-client", "qits-projects",
+          "qits.repositories.git.protect-default-branch", "true");
+    }
+  }
+
+  static final String SYNC_CLAIMS =
+      "{\"sub\":\"tok-githost-sync-1\",\"groups\":[\"clients/tok-githost-sync-1\"],"
+          + "\"context_kind\":\"githost-sync\"}";
+
+  static final List<String> SYNC = TestTokenMechanism.token(SYNC_CLAIMS);
+
+  /** Another commission of a kind with no role: the same token shape with any other kind. */
+  static final String OTHER_KIND_CLAIMS =
+      "{\"sub\":\"tok-other-1\",\"groups\":[\"clients/tok-other-1\"],"
+          + "\"context_kind\":\"something-else\"}";
+
+  @Inject RepositoryNameSeeder repositoryNames;
+
+  @Inject GitRepositoryProvider repositories;
+
+  @TestHTTPResource("/git")
+  URL gitBase;
+
+  private String repoId;
+
+  private final String projectId = UUID.randomUUID().toString();
+
+  @BeforeEach
+  void seed() throws Exception {
+    repositoryNames.clear();
+    repoId = GitHostFixture.emptyOrigin(repositories);
+    repositoryNames.register(projectId, "sync-repo", repoId);
+    GitHostFixture.git(
+        GitHostFixture.localRepo(),
+        "git",
+        "push",
+        "-q",
+        gitBase + "/" + projectId + "/sync-repo",
+        "main");
+  }
+
+  @Test
+  public void theSyncPushesEveryRefPastEveryRule() throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    // A message no variant accepts, onto the protected default branch.
+    GitHostFixture.commitFile(clone, "copied.txt", "copied\n", "copied from the other host");
+    GitHostFixture.gitAs(SYNC, null, "git", "-C", clone.toString(), "tag", "v1");
+
+    GitHostFixture.gitAs(
+        SYNC,
+        clone,
+        "git",
+        "push",
+        "origin",
+        "HEAD:refs/heads/main",
+        "HEAD:refs/heads/maintenance/dependencies",
+        "refs/tags/v1");
+
+    String head = GitHostFixture.head(clone);
+    assertEquals(head, sha("refs/heads/main"));
+    assertEquals(head, sha("refs/heads/maintenance/dependencies"));
+    assertEquals(head, sha("refs/tags/v1"));
+
+    GitHostFixture.gitAs(
+        SYNC, clone, "git", "push", "origin", ":refs/heads/maintenance/dependencies");
+    assertNull(sha("refs/heads/maintenance/dependencies"));
+  }
+
+  @Test
+  public void theSyncNeverForces() throws Exception {
+    Path clone = Files.createTempDirectory("qits-githost-sync-clone");
+    Files.delete(clone);
+    GitHostFixture.gitAs(SYNC, null, "git", "clone", "-q", byId(), clone.toString());
+    String before = sha("refs/heads/main");
+    GitHostFixture.rewriteTip(clone, "rewritten");
+
+    GitHostFixture.gitExpectingFailureAs(SYNC, clone, "git", "push", "origin", "HEAD:main");
+
+    assertEquals(before, sha("refs/heads/main"));
+  }
+
+  @Test
+  public void theSyncOpensTheStorageSchemeButNeverDeletesARepository() {
+    sync().when().get("/git").then().statusCode(200);
+    sync().when().get("/git/" + repoId).then().statusCode(200);
+    sync().when().get("/git/" + repoId + "/names").then().statusCode(200);
+    sync().when().delete("/git/" + repoId).then().statusCode(403);
+    sync().when().get("/git/" + repoId).then().statusCode(200);
+  }
+
+  @Test
+  public void theSyncOpensNoRestApi() {
+    sync().when().get("/githost/api/repositories/" + repoId).then().statusCode(403);
+  }
+
+  @Test
+  public void anotherKindWithoutARoleStaysOutside() {
+    given()
+        .header(TestTokenMechanism.HEADER, OTHER_KIND_CLAIMS)
+        .when()
+        .get("/git/" + projectId + "/sync-repo/info/refs?service=git-upload-pack")
+        .then()
+        .statusCode(403);
+  }
+
+  private io.restassured.specification.RequestSpecification sync() {
+    return given().header(TestTokenMechanism.HEADER, SYNC_CLAIMS);
+  }
+
+  private String byId() {
+    return gitBase + "/" + repoId;
+  }
+
+  private String sha(String ref) throws Exception {
+    String out = GitHostFixture.gitAs(SYNC, null, "git", "ls-remote", byId(), ref);
+    for (String line : out.split("\n")) {
+      String[] parts = line.trim().split("\\s+");
+      if (parts.length == 2 && parts[1].equals(ref)) {
+        return parts[0];
+      }
+    }
+    return null;
+  }
+}

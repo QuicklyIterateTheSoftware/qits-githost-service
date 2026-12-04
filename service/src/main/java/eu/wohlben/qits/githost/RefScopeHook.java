@@ -164,7 +164,12 @@ final class RefScopeHook {
     /** No verified identity, or no captured scope. Refuses everything. */
     NONE,
     /** Rule 0: the token's groups contain {@link #DESK_ADMIN_ROLE}. Refuses everything (qits-1621). */
-    DESK_ADMIN
+    DESK_ADMIN,
+    /**
+     * TEMPORARY (qits-3140, removed in qits-3158): the githost sync credential ({@link
+     * SyncCredential}). Every ref, and no ref rule, protected branch or message check applies.
+     */
+    SYNC
   }
 
   /**
@@ -205,13 +210,23 @@ final class RefScopeHook {
      */
     boolean admitsMaintenance(String ref) {
       return ref == null
+          || rule == Rule.SYNC
           || !ref.startsWith(MAINTENANCE_BRANCH_PREFIX)
           || maintenanceRefs.contains(ref);
     }
 
     /** Whether nothing here restricts the push (rule 4). */
     boolean unrestricted() {
-      return rule == Rule.SERVICE_CLIENT;
+      return rule == Rule.SERVICE_CLIENT || rule == Rule.SYNC;
+    }
+
+    /**
+     * Whether this push skips the default branch's protection and the commit message check too:
+     * only the githost sync credential's (qits-3140, temporary). It copies history the other host
+     * already accepted, so checking it again here could only make the two hosts differ.
+     */
+    boolean bypassesRefRules() {
+      return rule == Rule.SYNC;
     }
 
     /** Whether {@code -o qits.token=} may bypass the default branch's protection (rule 4 only). */
@@ -284,6 +299,11 @@ final class RefScopeHook {
       // X-Qits-Roles identity that used to land here as a person is gone with forward-auth
       // (qits-1338, qits-1364). Anything else is not an identity a scope can be read from.
       return nothing();
+    }
+    if (SyncCredential.heldBy(jwt)) {
+      // TEMPORARY (qits-3140, removed in qits-3158): the githost sync. Checked before every claim
+      // rule, because it states no git_refs and holds no role, so rule 4 would refuse it.
+      return new Scope(Rule.SYNC, SyncCredential.HOLDER, List.of(), null);
     }
     if (jwt.containsClaim(GIT_REFS_CLAIM)) {
       Scope scope = gitRefs(jwt.getClaim(GIT_REFS_CLAIM));

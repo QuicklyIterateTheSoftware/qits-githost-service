@@ -161,8 +161,17 @@ that row 3 used to cover is gone with forward-auth (qits-1338, qits-1364). The b
 admin token holds `qits:agent` too, which would otherwise fall into row 1 or row 4 above — so this
 check runs before all four rows, from the token's groups alone, and refuses the whole push with
 `qits:desk-admin never pushes (qits-1621)`. The role is not added to
-`quarkus.http.auth.policy.git.roles-allowed` above: the desk already fetches through `qits:agent`,
+`qits.githost.git-door.roles-allowed` above: the desk already fetches through `qits:agent`,
 and this rule is what stops the push, not the path policy.
+
+**The githost sync credential (TEMPORARY, qits-3140; removed in qits-3158).** While the Java and
+the Go githost run side by side, qits-maintenance copies every push between them with a commissioned
+qits-idp token of context kind `githost-sync`. qits-idp gives that kind no role, so no other door on
+the platform admits it. Here it opens three things: the `/git/**` routes (`GitDoorPolicy`, policy
+`git-door`, which admits the six roles above from `qits.githost.git-door.roles-allowed` and this
+token), the id-addressed storage scheme except `DELETE /git/<repoId>`, and every ref past every rule
+on this page — the rows above, the maintenance prefix, the default branch's protection and the
+commit message check. It never forces: its client reports a non-fast-forward as a conflict.
 
 **`refs/heads/maintenance/*` belongs to qits-maintenance**, and that check comes before every row
 above, row 4 included. Its bump runs (`MaintenanceBump`, `ReleaseRequestAutomation`) rebuild those
