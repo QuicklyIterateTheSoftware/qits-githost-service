@@ -361,6 +361,13 @@ public class GitHostRoutes {
   Optional<String> storageClient;
 
   /**
+   * TEMPORARY (qits-3140, removed in qits-3158): the service client whose commissioned {@code
+   * githost-sync} token is the githost sync credential ({@link SyncCredential}). Unset, no token is.
+   */
+  @ConfigProperty(name = "qits.githost.sync-client")
+  Optional<String> syncClient;
+
+  /**
    * The roles admitted to the id-addressed <b>content reads</b> — {@code blob} and {@code tree} —
    * <b>beside</b> {@link #storageClient}'s self-role, and to nothing else on that scheme. A list,
    * because it is a set of sanctioned identities rather than one caller: {@code
@@ -667,7 +674,8 @@ public class GitHostRoutes {
     if (identity.hasRole(CLIENT_ROLE_PREFIX + client)) {
       return false;
     }
-    if (SyncCredential.heldBy(identity) && !"DELETE".equals(rc.request().method().name())) {
+    if (SyncCredential.of(identity, syncClient.orElse(null)) == SyncCredential.Verdict.SYNC
+        && !"DELETE".equals(rc.request().method().name())) {
       // TEMPORARY (qits-3140, removed in qits-3158): the githost sync lists, creates, names, reads
       // and pushes repositories by storage id on both hosts. It never deletes a repository.
       return false;
@@ -1005,7 +1013,7 @@ public class GitHostRoutes {
   private void snapshotPushScope(RoutingContext rc) {
     SecurityIdentity identity =
         rc.user() instanceof QuarkusHttpUser user ? user.getSecurityIdentity() : null;
-    rc.put(PUSH_SCOPE_KEY, RefScopeHook.scopeOf(identity));
+    rc.put(PUSH_SCOPE_KEY, RefScopeHook.scopeOf(identity, syncClient.orElse(null)));
     rc.next();
   }
 

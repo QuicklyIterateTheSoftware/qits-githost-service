@@ -290,6 +290,14 @@ final class RefScopeHook {
    * scope it states (qits-1621).
    */
   static Scope scopeOf(SecurityIdentity identity) {
+    return scopeOf(identity, null);
+  }
+
+  /**
+   * {@link #scopeOf(SecurityIdentity)}, with the client the githost sync credential must have been
+   * commissioned by ({@code qits.githost.sync-client}); null admits no sync token.
+   */
+  static Scope scopeOf(SecurityIdentity identity, String syncClient) {
     if (identity == null || identity.isAnonymous()) {
       return nothing();
     }
@@ -302,10 +310,16 @@ final class RefScopeHook {
       // (qits-1338, qits-1364). Anything else is not an identity a scope can be read from.
       return nothing();
     }
-    if (SyncCredential.heldBy(jwt)) {
+    switch (SyncCredential.of(identity, syncClient)) {
       // TEMPORARY (qits-3140, removed in qits-3158): the githost sync. Checked before every claim
       // rule, because it states no git_refs and holds no role, so rule 4 would refuse it.
-      return new Scope(Rule.SYNC, SyncCredential.HOLDER, List.of(), null);
+      case SYNC -> {
+        return new Scope(Rule.SYNC, SyncCredential.HOLDER, List.of(), null);
+      }
+      case REFUSED -> {
+        return new Scope(Rule.NONE, SyncCredential.HOLDER, List.of(), SyncCredential.REFUSAL);
+      }
+      case NOT_SYNC -> {}
     }
     if (jwt.containsClaim(GIT_REFS_CLAIM)) {
       Scope scope = gitRefs(jwt.getClaim(GIT_REFS_CLAIM));

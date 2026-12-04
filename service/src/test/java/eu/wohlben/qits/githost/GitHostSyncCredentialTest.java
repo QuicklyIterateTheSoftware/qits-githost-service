@@ -38,13 +38,29 @@ public class GitHostSyncCredentialTest {
       return Map.of(
           "quarkus.http.auth.permission.git.policy", GitDoorPolicy.NAME,
           "qits.githost.storage-client", "qits-projects",
+          "qits.githost.sync-client", "dev-qits-maintenance",
           "qits.repositories.git.protect-default-branch", "true");
     }
   }
 
   static final String SYNC_CLAIMS =
       "{\"sub\":\"tok-githost-sync-1\",\"groups\":[\"clients/tok-githost-sync-1\"],"
-          + "\"context_kind\":\"githost-sync\"}";
+          + "\"context_kind\":\"githost-sync\",\"azp\":\"dev-qits-maintenance\"}";
+
+  /** The same kind, commissioned by another service client. */
+  static final String OTHER_CLIENT_CLAIMS =
+      "{\"sub\":\"tok-githost-sync-2\",\"groups\":[\"clients/tok-githost-sync-2\"],"
+          + "\"context_kind\":\"githost-sync\",\"azp\":\"dev-qits-projects\"}";
+
+  /** The sync's own client, but a token that also carries a role. */
+  static final String WITH_ROLE_CLAIMS =
+      "{\"sub\":\"tok-githost-sync-3\",\"groups\":[\"qits:system\"],"
+          + "\"context_kind\":\"githost-sync\",\"azp\":\"dev-qits-maintenance\"}";
+
+  /** The sync's own client, but a token that also carries git_refs. */
+  static final String WITH_REFS_CLAIMS =
+      "{\"sub\":\"tok-githost-sync-4\",\"groups\":[],\"git_refs\":[\"refs/heads/x\"],"
+          + "\"context_kind\":\"githost-sync\",\"azp\":\"dev-qits-maintenance\"}";
 
   static final List<String> SYNC = TestTokenMechanism.token(SYNC_CLAIMS);
 
@@ -212,6 +228,29 @@ public class GitHostSyncCredentialTest {
   @Test
   public void theSyncOpensNoRestApi() {
     sync().when().get("/githost/api/repositories/" + repoId).then().statusCode(403);
+  }
+
+  /** Only qits-maintenance's client commissions the sync credential. */
+  @Test
+  public void aSyncTokenAnotherClientCommissionedIsRefused() throws Exception {
+    assertRefused(OTHER_CLIENT_CLAIMS);
+  }
+
+  /** A sync token that also carries a role or git_refs is refused, not read by the other rules. */
+  @Test
+  public void aMixedSyncTokenIsRefused() throws Exception {
+    assertRefused(WITH_ROLE_CLAIMS);
+    assertRefused(WITH_REFS_CLAIMS);
+  }
+
+  private void assertRefused(String claims) throws Exception {
+    given()
+        .header(TestTokenMechanism.HEADER, claims)
+        .when()
+        .get("/git/" + projectId + "/sync-repo/info/refs?service=git-upload-pack")
+        .then()
+        .statusCode(403);
+    given().header(TestTokenMechanism.HEADER, claims).when().get("/git/" + repoId).then().statusCode(403);
   }
 
   @Test

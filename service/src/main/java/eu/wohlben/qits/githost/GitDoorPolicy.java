@@ -6,6 +6,7 @@ import io.smallrye.mutiny.Uni;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
+import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -27,6 +28,9 @@ public class GitDoorPolicy implements HttpSecurityPolicy {
   @ConfigProperty(name = "qits.githost.git-door.roles-allowed")
   List<String> rolesAllowed;
 
+  @ConfigProperty(name = "qits.githost.sync-client")
+  Optional<String> syncClient;
+
   @Override
   public String name() {
     return NAME;
@@ -42,8 +46,14 @@ public class GitDoorPolicy implements HttpSecurityPolicy {
     if (identity == null || identity.isAnonymous()) {
       return CheckResult.DENY;
     }
-    if (SyncCredential.heldBy(identity)) {
-      return CheckResult.PERMIT;
+    switch (SyncCredential.of(identity, syncClient.orElse(null))) {
+      case SYNC -> {
+        return CheckResult.PERMIT;
+      }
+      case REFUSED -> {
+        return CheckResult.DENY;
+      }
+      case NOT_SYNC -> {}
     }
     for (String role : rolesAllowed) {
       if (identity.hasRole(role.trim())) {
