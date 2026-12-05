@@ -215,6 +215,39 @@ public class ScmEventPublishTest {
     assertEquals("", GitHostFixture.git(clone, "git", "ls-remote", "origin", automation).trim());
   }
 
+  /**
+   * Gated as {@code -o qits.token=} is: a qits:system token that carries a {@code git_refs} scope is
+   * not rule 4, and its sync push is refused whole, maintenance branch and all.
+   */
+  @Test
+  public void aSyncOptionFromAScopedQitsSystemTokenRefusesTheWholePush() throws Exception {
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    Path clone = GitHostFixture.clone(gitBase, repoId);
+    forgetPreviousPublishes();
+    GitHostFixture.commitFile(clone, "scoped.txt", "x\n", "test(qits-3140): scoped");
+    String automation = "refs/heads/maintenance/automations/dependency-bump/r-2";
+
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            TestTokenMechanism.token(
+                "{\"sub\":\"scoped-agent\",\"groups\":[\"qits:system\"],"
+                    + "\"git_refs\":[\"refs/heads/*\"]}"),
+            clone,
+            "git",
+            "push",
+            "-o",
+            "qits.sync",
+            "origin",
+            "HEAD:refs/heads/feature",
+            "HEAD:" + automation);
+
+    assertTrue(refusal.contains("accepted only from a platform service client"), refusal);
+    assertEquals("", GitHostFixture.git(clone, "git", "ls-remote", "origin", automation).trim());
+    assertEquals(
+        "", GitHostFixture.git(clone, "git", "ls-remote", "origin", "refs/heads/feature").trim());
+    assertEquals(List.of(), rows());
+  }
+
   /** Any caller without qits:system that sends {@code -o qits.sync} has its whole push refused. */
   @Test
   public void aSyncOptionWithoutQitsSystemRefusesTheWholePush() throws Exception {
@@ -238,7 +271,7 @@ public class ScmEventPublishTest {
             "main",
             "HEAD:refs/heads/other");
 
-    assertTrue(refusal.contains("only for a qits:system caller"), refusal);
+    assertTrue(refusal.contains("accepted only from a platform service client"), refusal);
     assertEquals(before, GitHostFixture.git(clone, "git", "ls-remote", "origin", "refs/heads/main"));
     assertEquals(List.of(), rows());
   }

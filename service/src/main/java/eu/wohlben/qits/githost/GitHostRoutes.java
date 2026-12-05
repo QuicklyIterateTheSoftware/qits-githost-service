@@ -242,16 +242,13 @@ public class GitHostRoutes {
   /** Where {@link #snapshotPushScope} leaves the push's {@link RefScopeHook.Scope} for the worker. */
   private static final String PUSH_SCOPE_KEY = GitHostRoutes.class.getName() + ".pushScope";
 
-  /** Whether the pusher holds {@code qits:system}: the only caller {@link #SYNC_OPTION} is for. */
-  private static final String PUSH_SYSTEM_KEY = GitHostRoutes.class.getName() + ".pushSystem";
-
   /**
    * {@code -o qits.sync}: a push that copies what the other githost already announced (the githost
    * sync, qits-3140; TEMPORARY, removed with the Java githost in qits-3158). It publishes no push
    * events, so the platform does not react to one push twice while both githosts run, and it may
    * write {@code refs/heads/maintenance/*} past the maintenance-prefix rule, so those branches exist
-   * on both hosts. Only a {@code qits:system} caller may send it; for anyone else the whole push is
-   * refused.
+   * on both hosts. Only a platform service client (rule 4 of {@link RefScopeHook}: {@code
+   * qits:system}, no push scope) may send it; for anyone else the whole push is refused.
    */
   static final String SYNC_OPTION = "qits.sync";
 
@@ -955,7 +952,7 @@ public class GitHostRoutes {
         rp.setPreReceiveHook(
             syncOptionGuard(
                 opened.repoId(),
-                Boolean.TRUE.equals(rc.get(PUSH_SYSTEM_KEY)),
+                pushScope(rc).syncOptionAllowed(),
                 preReceiveHook(opened.repoId(), pushScope(rc))));
         // The post-receive announcement: fires after the ref updates land, still inside receive(),
         // so the repository is readable and the pack's objects are there to be measured. The
@@ -1019,23 +1016,25 @@ public class GitHostRoutes {
     SecurityIdentity identity =
         rc.user() instanceof QuarkusHttpUser user ? user.getSecurityIdentity() : null;
     rc.put(PUSH_SCOPE_KEY, RefScopeHook.scopeOf(identity));
-    rc.put(PUSH_SYSTEM_KEY, identity != null && identity.hasRole(RefScopeHook.SYSTEM_ROLE));
     rc.next();
   }
 
   /**
-   * Refuses the whole push when it carries {@link #SYNC_OPTION} from a caller without {@code
-   * qits:system}; otherwise runs {@code next}.
+   * Refuses the whole push when it carries {@link #SYNC_OPTION} from anyone but a platform service
+   * client (rule 4 of {@link RefScopeHook}: a {@code qits:system} client token with no push scope),
+   * gated as {@code -o qits.token=} is; otherwise runs {@code next}. A person's token or a token
+   * with {@code git_refs} is refused even when it holds {@code qits:system}.
    */
-  static PreReceiveHook syncOptionGuard(String repoId, boolean system, PreReceiveHook next) {
+  static PreReceiveHook syncOptionGuard(String repoId, boolean allowed, PreReceiveHook next) {
     return (pack, commands) -> {
-      if (carriesSyncOption(pack) && !system) {
+      if (carriesSyncOption(pack) && !allowed) {
         for (ReceiveCommand command : commands) {
           command.setResult(
               ReceiveCommand.Result.REJECTED_OTHER_REASON,
-              "-o " + SYNC_OPTION + " is only for a qits:system caller");
+              "-o " + SYNC_OPTION + " is accepted only from a platform service client"
+                  + " (qits:system, no push scope)");
         }
-        LOG.infof("refused push to %s: -o %s without qits:system", repoId, SYNC_OPTION);
+        LOG.infof("refused push to %s: -o %s from a caller other than rule 4", repoId, SYNC_OPTION);
         return;
       }
       next.onPreReceive(pack, commands);
@@ -1129,7 +1128,7 @@ public class GitHostRoutes {
    */
   private void announce(
       OpenedRepo opened, Repository repo, Collection<ReceiveCommand> commands, boolean sync) {
-    // A sync push (-o qits.sync, admitted only from qits:system) copies what the other githost
+    // A sync push (-o qits.sync, admitted only from rule 4) copies what the other githost
     // already announced: nothing goes on the bus, local announcers still run.
     List<ScmAnnouncer> told =
         announcers.stream().filter(announcer -> !sync || !announcer.publishesEvents()).toList();

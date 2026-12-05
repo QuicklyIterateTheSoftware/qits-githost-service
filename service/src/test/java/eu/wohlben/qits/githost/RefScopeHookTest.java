@@ -585,6 +585,13 @@ class RefScopeHookTest {
     assertFalse(rejectOutsideScope(List.of(again, group), service, true));
     assertEquals(ReceiveCommand.Result.NOT_ATTEMPTED, again.getResult());
 
+    // Only rule 4: a qits:system token with git_refs is not, and gains nothing from the option.
+    Scope scoped =
+        scopeOf(jwt(List.of("qits:system"), Map.of("git_refs", List.of("refs/heads/*"))));
+    assertFalse(scoped.syncOptionAllowed());
+    assertTrue(
+        rejectOutsideScope(List.of(create("refs/heads/maintenance/dependencies")), scoped, true));
+
     // A scope's own limits still hold: a person's external/* credential gains nothing.
     Scope external = RefScopeHook.external(EXTERNAL_BRANCH_PATTERN);
     assertTrue(
