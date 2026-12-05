@@ -1,6 +1,12 @@
 # qits-githost-service
 
-The platform's git smart-HTTP host, deployed as the `qits-githost` application. Every repository
+**Retired (qits-3168).** The Go githost (`qits-githost-goservice`) serves `githost.qits.<domain>`
+since the cutover (qits-3156). This repository is no longer deployed: it carries no
+`.config/qits/deployments.yml`, so a release asks for no deployment. It stays for its published
+golden masters and for the bootstrap, which still clones it read-only. The rest of this page
+describes the service as it ran.
+
+The platform's git smart-HTTP host, deployed as the `qits-githost` application until qits-3168. Every repository
 qits serves is here: workspace containers clone and push over HTTP, qits-ci reads a pipeline config
 out of one file, qits-projects folds and tags release requests through its git primitives, and a
 push announces itself to the platform as a durable domain event.
@@ -623,7 +629,7 @@ for the fold and holds it. Both image builds run `--network host` with `--build-
 `qits-eventstream` exists only in the platform's own Maven repository (`registry.qits.$QITS_DOMAIN`)
 and a docker build reaches no other address for it.
 
-`.config/qits/deployments.yml` is the deploy answer: **an environment service** — every tier
+`.config/qits/deployments.yml` was the deploy answer until qits-3168 removed it: **an environment service** — every tier
 runs its own git host, and a released version is deployed into a tier by a Deployment Request, never
 by a branch — with `resources: postgresql:db, postgresql:eventstream:qits_githost_eventstream, idp:client` and the health gate
 at `/githost/q/health/ready`. Those two resource **names** are load-bearing: they are what makes
