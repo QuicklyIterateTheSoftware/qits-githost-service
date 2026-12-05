@@ -52,11 +52,6 @@ import org.jboss.logging.Logger;
 @ApplicationScoped
 public class ScmEventAnnouncer implements ScmAnnouncer {
 
-  @Override
-  public boolean publishesEvents() {
-    return true;
-  }
-
   private static final Logger LOG = Logger.getLogger(ScmEventAnnouncer.class);
 
   @Inject QitsEventBus bus;

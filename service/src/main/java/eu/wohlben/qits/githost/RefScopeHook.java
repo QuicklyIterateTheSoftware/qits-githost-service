@@ -214,14 +214,6 @@ final class RefScopeHook {
       return rule == Rule.SERVICE_CLIENT;
     }
 
-    /**
-     * Whether {@code -o qits.sync} may be sent (rule 4 only, as {@link #tokenBypassAllowed}): the
-     * githost sync's push, which publishes no events and passes the maintenance-prefix rule.
-     */
-    boolean syncOptionAllowed() {
-      return rule == Rule.SERVICE_CLIENT;
-    }
-
     /** Whether {@code -o qits.token=} may bypass the default branch's protection (rule 4 only). */
     boolean tokenBypassAllowed() {
       return rule == Rule.SERVICE_CLIENT;
@@ -396,22 +388,10 @@ final class RefScopeHook {
    * @return {@code true} when every command was rejected, so the caller must not run further hooks
    */
   static boolean rejectOutsideScope(Collection<ReceiveCommand> commands, Scope scope) {
-    return rejectOutsideScope(commands, scope, false);
-  }
-
-  /**
-   * As {@link #rejectOutsideScope(Collection, Scope)}; {@code syncPush} is a push carrying {@code -o
-   * qits.sync}, which {@code GitHostRoutes} admits from rule 4 only. Such a push copies
-   * what the other githost already accepted (the githost sync, qits-3140; TEMPORARY, removed in
-   * qits-3158), so it may write {@value #MAINTENANCE_BRANCH_PREFIX} past the maintenance-prefix
-   * rule. Every other rule still applies.
-   */
-  static boolean rejectOutsideScope(
-      Collection<ReceiveCommand> commands, Scope scope, boolean syncPush) {
     if (rejectDeskAdmin(commands, scope)) {
       return true;
     }
-    if (!(syncPush && scope.syncOptionAllowed()) && rejectMaintenance(commands, scope)) {
+    if (rejectMaintenance(commands, scope)) {
       return true;
     }
     if (scope.unrestricted()) {

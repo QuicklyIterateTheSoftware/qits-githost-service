@@ -243,16 +243,6 @@ public class GitHostRoutes {
   private static final String PUSH_SCOPE_KEY = GitHostRoutes.class.getName() + ".pushScope";
 
   /**
-   * {@code -o qits.sync}: a push that copies what the other githost already announced (the githost
-   * sync, qits-3140; TEMPORARY, removed with the Java githost in qits-3158). It publishes no push
-   * events, so the platform does not react to one push twice while both githosts run, and it may
-   * write {@code refs/heads/maintenance/*} past the maintenance-prefix rule, so those branches exist
-   * on both hosts. Only a platform service client (rule 4 of {@link RefScopeHook}: {@code
-   * qits:system}, no push scope) may send it; for anyone else the whole push is refused.
-   */
-  static final String SYNC_OPTION = "qits.sync";
-
-  /**
    * The namespace qits-idp mints a client's SELF-ROLE into: every bearer it issues carries {@code
    * clients/<its own client id>} beside whatever roles that client is configured with. Nobody grants
    * it, nobody can ask for someone else's, and it names exactly one client — which is what makes it
@@ -949,11 +939,7 @@ public class GitHostRoutes {
         // (or this repository's own protection row) says otherwise — see ProtectedRefHook. Bound to
         // the repo id rather than handed the ReceivePack alone, because the override is a row keyed
         // on that id and a DFS repository has no directory to derive it from.
-        rp.setPreReceiveHook(
-            syncOptionGuard(
-                opened.repoId(),
-                pushScope(rc).syncOptionAllowed(),
-                preReceiveHook(opened.repoId(), pushScope(rc))));
+        rp.setPreReceiveHook(preReceiveHook(opened.repoId(), pushScope(rc)));
         // The post-receive announcement: fires after the ref updates land, still inside receive(),
         // so the repository is readable and the pack's objects are there to be measured. The
         // announcer must not block the push and must not throw — see ScmAnnouncer.
@@ -966,7 +952,7 @@ public class GitHostRoutes {
         rp.setPostReceiveHook(
             (pack, commands) ->
                 CausationScope.with(
-                    cause, () -> announce(opened, repo, commands, carriesSyncOption(pack))));
+                    cause, () -> announce(opened, repo, commands)));
         rp.receive(in, out, null);
         // JGit stops reading where the pack ends; the request's own end — the last chunk's
         // terminator — may still be on its way. Read up to it, so a push that worked leaves its
@@ -1020,33 +1006,6 @@ public class GitHostRoutes {
   }
 
   /**
-   * Refuses the whole push when it carries {@link #SYNC_OPTION} from anyone but a platform service
-   * client (rule 4 of {@link RefScopeHook}: a {@code qits:system} client token with no push scope),
-   * gated as {@code -o qits.token=} is; otherwise runs {@code next}. A person's token or a token
-   * with {@code git_refs} is refused even when it holds {@code qits:system}.
-   */
-  static PreReceiveHook syncOptionGuard(String repoId, boolean allowed, PreReceiveHook next) {
-    return (pack, commands) -> {
-      if (carriesSyncOption(pack) && !allowed) {
-        for (ReceiveCommand command : commands) {
-          command.setResult(
-              ReceiveCommand.Result.REJECTED_OTHER_REASON,
-              "-o " + SYNC_OPTION + " is accepted only from a platform service client"
-                  + " (qits:system, no push scope)");
-        }
-        LOG.infof("refused push to %s: -o %s from a caller other than rule 4", repoId, SYNC_OPTION);
-        return;
-      }
-      next.onPreReceive(pack, commands);
-    };
-  }
-
-  private static boolean carriesSyncOption(ReceivePack pack) {
-    List<String> options = pack.getPushOptions();
-    return options != null && options.contains(SYNC_OPTION);
-  }
-
-  /**
    * Three checks, in order: the scope, the default-branch hook, the commit messages. The scope check
    * rejects every command of a push that touches one ref outside the scope, so the protected-ref
    * check never sees a partly allowed push. The scope also decides whether the protected-ref hook
@@ -1058,8 +1017,7 @@ public class GitHostRoutes {
         protectedRefs.forRepository(repoId, scope.tokenBypassAllowed());
     PreReceiveHook messageHook = commitMessages.forRepository(repoId);
     return (pack, commands) -> {
-      if (RefScopeHook.rejectOutsideScope(
-          commands, scope, carriesSyncOption(pack))) {
+      if (RefScopeHook.rejectOutsideScope(commands, scope)) {
         LOG.infof(
             "refused push to %s (%s): %s",
             repoId,
@@ -1126,14 +1084,9 @@ public class GitHostRoutes {
    * what this repository is called — the whole reason the git host can serve names and still hold
    * no domain. A push on the id-addressed scheme announces both as null.
    */
-  private void announce(
-      OpenedRepo opened, Repository repo, Collection<ReceiveCommand> commands, boolean sync) {
-    // A sync push (-o qits.sync, admitted only from rule 4) copies what the other githost
-    // already announced: nothing goes on the bus, local announcers still run.
-    List<ScmAnnouncer> told =
-        announcers.stream().filter(announcer -> !sync || !announcer.publishesEvents()).toList();
+  private void announce(OpenedRepo opened, Repository repo, Collection<ReceiveCommand> commands) {
     ScmAnnouncer.announceToEach(
-        told, opened.repoId(), opened.projectId(), opened.repoName(), repo, commands);
+        announcers, opened.repoId(), opened.projectId(), opened.repoName(), repo, commands);
   }
 
   // --- content reads ------------------------------------------------------------------------------
