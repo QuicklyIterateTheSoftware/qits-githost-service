@@ -204,10 +204,10 @@ public class ScmEventPublishTest {
   }
 
   @Test
-  public void aNameAddressedPushEchoesTheAddressOntoItsEvents() throws Exception {
-    // The trick this whole campaign rests on: the public clone url IS (projectId, repoName), so the
-    // route holds both coordinates when the push lands and the event carries them without this host
-    // resolving, storing or knowing anything about names.
+  public void aNameAddressedPushNamesTheProjectByItsSlug() throws Exception {
+    // The public clone url IS (project, repoName), so the route holds both coordinates when the
+    // push lands. repoName is echoed; a project addressed by its id goes out as the slug this host
+    // holds for it (epic qits-2909, qits-2951) — the seeder states "slug-<id>" with the names.
     String projectId = UUID.randomUUID().toString();
     String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
     repositoryNames.register(projectId, "testing-repo", repoId);
@@ -227,13 +227,60 @@ public class ScmEventPublishTest {
         tagObject + ":refs/tags/v2026.821.1");
 
     OutboxEvent commit = only("SCMPublishCommit");
-    assertTrue(commit.payload.contains("\"projectId\":\"" + projectId + "\""), commit.payload);
+    assertTrue(
+        commit.payload.contains("\"projectId\":\"slug-" + projectId + "\""), commit.payload);
     assertTrue(commit.payload.contains("\"repoName\":\"testing-repo\""), commit.payload);
     assertTrue(commit.payload.contains("\"repoId\":\"" + repoId + "\""), commit.payload);
 
     OutboxEvent tag = only("SCMPublishTag");
-    assertTrue(tag.payload.contains("\"projectId\":\"" + projectId + "\""), tag.payload);
+    assertTrue(tag.payload.contains("\"projectId\":\"slug-" + projectId + "\""), tag.payload);
     assertTrue(tag.payload.contains("\"repoName\":\"testing-repo\""), tag.payload);
+
+    GitHostFixture.git(clone, "git", "push", "origin", ":refs/tags/v2026.821.1");
+    OutboxEvent deletedTag = only("SCMDeleteTag");
+    assertTrue(
+        deletedTag.payload.contains("\"projectId\":\"slug-" + projectId + "\""),
+        deletedTag.payload);
+    assertTrue(deletedTag.payload.contains("\"repoName\":\"testing-repo\""), deletedTag.payload);
+  }
+
+  @Test
+  public void aSlugAddressedPushKeepsTheSlug() throws Exception {
+    String projectId = UUID.randomUUID().toString();
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    repositoryNames.register(projectId, "testing-repo", repoId);
+    Path clone = GitHostFixture.clone(gitBase, "slug-" + projectId + "/testing-repo");
+    forgetPreviousPublishes();
+
+    GitHostFixture.commitFile(clone, "slug.txt", "pushed by slug\n", "test(qits-1): slug");
+    GitHostFixture.git(clone, "git", "push", "origin", "main");
+
+    OutboxEvent commit = only("SCMPublishCommit");
+    assertTrue(
+        commit.payload.contains("\"projectId\":\"slug-" + projectId + "\""), commit.payload);
+    assertTrue(commit.payload.contains("\"repoName\":\"testing-repo\""), commit.payload);
+  }
+
+  @Test
+  public void aDoorCallerNamingAKnownProjectIdIsAnnouncedUnderTheSlug() throws Exception {
+    // qits-projects' release flow names the project by its id on the doors; the event names it by
+    // the slug all the same.
+    String projectId = UUID.randomUUID().toString();
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    repositoryNames.register(projectId, "testing-repo", repoId);
+    forgetPreviousPublishes();
+
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("ref", "refs/heads/main");
+    body.put("message", "test(qits-1): through the door");
+    body.put("files", Map.of("door.txt", "door\n"));
+    body.put("projectId", projectId);
+    body.put("repoName", "testing-repo");
+    post(repoId, "/commits", body).then().statusCode(200);
+
+    OutboxEvent commit = only("SCMPublishCommit");
+    assertTrue(
+        commit.payload.contains("\"projectId\":\"slug-" + projectId + "\""), commit.payload);
   }
 
   @Test

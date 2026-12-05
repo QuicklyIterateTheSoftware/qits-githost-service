@@ -196,6 +196,30 @@ public class RepositoryNameStore {
   }
 
   /**
+   * The slug held for the project whose id is {@code projectId}, or empty when this host holds none
+   * — the logical id an event names a project by (epic qits-2909, qits-2951).
+   *
+   * <p><b>One attempt, no retry.</b> The one caller is the event announcer, which runs inside the
+   * push after the refs moved; a database outage there must cost the push nothing beyond a failed
+   * read, not {@link #dbRetryDeadline} of waiting. It throws on a fault like every read here, and
+   * the caller decides what a fault means.
+   */
+  @ActivateRequestContext
+  public Optional<String> slugOf(String projectId) {
+    if (projectId == null || projectId.isBlank()) {
+      return Optional.empty();
+    }
+    return QuarkusTransaction.requiringNew()
+        .call(
+            () -> {
+              GitProject project = GitProject.findById(projectId);
+              return project == null || project.slug == null || project.slug.isBlank()
+                  ? Optional.<String>empty()
+                  : Optional.of(project.slug);
+            });
+  }
+
+  /**
    * {@code repoId}'s name set as held, or empty when no set was ever stated for it — the {@code GET
    * /git/:repoId/names} answer. Throws, like {@link #resolve}, when the database cannot be asked.
    */

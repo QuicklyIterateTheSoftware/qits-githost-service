@@ -31,10 +31,13 @@ import java.util.UUID;
  * when the commit was authored or made. Those two are the pusher's clock and are in the payload
  * where a consumer can read them; the event log is ordered by when the platform learned.
  *
- * <p><b>{@code projectId} and {@code repoName} are the address the push arrived on</b>, echoed
- * rather than resolved. The public clone url is {@code /git/<projectId>/<repoName>}, so the route
- * already holds both coordinates when it announces — the git host looks nothing up, stores no name
- * and learns no domain. Both are <b>null</b> for a push on the internal {@code /git/<storageId>}
+ * <p><b>{@code projectId} and {@code repoName} come from the address the push arrived on.</b> The
+ * public clone url is {@code /git/<project>/<repoName>}, so the route already holds both
+ * coordinates when it announces. {@code repoName} is echoed as the pusher spelled it. {@code
+ * projectId} is the project's <b>slug</b>, its logical id (epic qits-2909, qits-2951): an address
+ * that spelled the project by its id is announced under the slug the git host holds for that id
+ * (qits-projects states it with every name set), and goes out as the id only when no slug is held.
+ * Both are <b>null</b> for a push on the internal {@code /git/<storageId>}
  * scheme (qits-projects' own mirror syncs): a consumer that needs a name ignores those events, and
  * one written against the older shape reads the payload as JSON and sees two keys it does not know.
  *

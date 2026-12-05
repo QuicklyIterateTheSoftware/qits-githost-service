@@ -499,7 +499,7 @@ the `ReceiveCommand` a push carrying it would have held, so `SCMPublishCommit`, 
 `SCMDeleteBranch` come out of a fold, a release commit, a release tag or a branch deletion exactly as
 out of `git push`, and the lines-of-code memo is warmed the same way. The platform's invariant is
 that every ref move is announced, whichever door moved it. `projectId` and `repoName` are optional
-and echoed — on the body of a merge, a commit and a tag, as query parameters on a `DELETE`, which has
+and announced as for a push (`projectId` as the project's slug) — on the body of a merge, a commit and a tag, as query parameters on a `DELETE`, which has
 no body; a caller that omits them is announced with neither. A write that moved nothing
 (`unchanged`) announces nothing, and an announcer's failure is logged and never fails the door.
 
@@ -522,9 +522,12 @@ Depend on `eu.wohlben.qits:qits-githost-events` for the vocabulary. Wire name = 
 | `SCMDeleteBranch` | per deleted branch ref | `repoId`, `projectId`, `repoName`, `branch`, `sha` (the old tip), `receivedAt` |
 | `SCMDeleteTag` | per deleted tag ref | `repoId`, `projectId`, `repoName`, `tagName`, `sha` (the old tip), `receivedAt` |
 
-**`projectId` and `repoName` are the address the push arrived on**, echoed and not resolved: the
-public clone url carries both, so the route already holds them when it announces and this host still
-looks nothing up and stores no name. A REST door takes them from its caller instead — optional
+**`projectId` and `repoName` come from the address the push arrived on**: the public clone url
+carries both, so the route already holds them when it announces. `repoName` is echoed as spelled.
+`projectId` is the project's **slug** (epic qits-2909, qits-2951): an address that spelled the
+project by its id is announced under the slug this host holds for it (the `git_project` row
+qits-projects states with every name set), and only an id with no held slug, or a failed read, goes
+out as the id. A REST door takes them from its caller instead — optional
 `projectId`/`repoName` on the body of `POST …/merges`, `…/commits` and `…/tags`, and query parameters
 of the same names on `DELETE …/branches/{name}`; a caller that omits them is served and announced
 with neither. They are **null — omitted from the payload — for a push on the

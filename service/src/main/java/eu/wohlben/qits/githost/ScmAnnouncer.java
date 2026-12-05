@@ -47,8 +47,8 @@ public interface ScmAnnouncer {
    *
    * @param repoId the opaque storage id the push landed in
    * @param projectId the project segment of the address the push arrived on, or {@code null} when it
-   *     arrived on the internal id-addressed scheme. <b>Echoed, never resolved</b>: this host looks
-   *     no name up and holds none, it repeats what the pusher addressed.
+   *     arrived on the internal id-addressed scheme. Handed over as the pusher spelled it, the
+   *     project's id or its slug; the bus announcer names it by the slug on the way out.
    * @param repoName the repository segment of that same address, or {@code null} for the same reason
    * @param repo the repository, open and readable, including the objects this push delivered
    * @param commands every command of the push, <b>including the ones that failed</b> — an

@@ -47,8 +47,9 @@ import org.jboss.logging.Logger;
  * is visible in a log while a wrong author is not.
  *
  * <p>Every event carries the {@link Address} the push arrived on — the storage id it landed in plus,
- * when the pusher used the public scheme, the {@code (projectId, repoName)} it was addressed by.
- * Echoed and never resolved: this class asks nobody what a repository is called.
+ * when the pusher used the public scheme, the {@code (projectId, repoName)} it was addressed by,
+ * with {@code projectId} already the project's slug where {@link ScmEventAnnouncer} could name it.
+ * This class asks nobody anything: it maps what it is given.
  */
 final class PostReceiveEvents {
 

@@ -23,8 +23,8 @@ import java.util.UUID;
  * therefore <b>null for a lightweight tag</b>, which has none. A null field is omitted from the
  * canonical payload rather than written as an explicit null.
  *
- * <p>{@code projectId} and {@code repoName} are the address the push arrived on, echoed and not
- * resolved, and null for a push on the internal {@code /git/<storageId>} scheme — see {@link
+ * <p>{@code projectId} (the project's slug) and {@code repoName} come from the address the push
+ * arrived on, and are null for a push on the internal {@code /git/<storageId>} scheme — see {@link
  * SCMPublishCommit} for the whole of that rule.
  *
  * <p>{@code occurredAt} is {@code receivedAt}, the moment this host finished taking the push — see

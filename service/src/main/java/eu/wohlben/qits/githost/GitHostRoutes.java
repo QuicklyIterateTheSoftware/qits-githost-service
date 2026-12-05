@@ -117,8 +117,8 @@ import org.jboss.logging.Logger;
  *       RepositoryNameResolver} port to a storage id — answered from this host's own name index
  *       alone ({@link StoredRepositoryNameResolver}), which qits-projects keeps current by pushing
  *       every repository's names through the name door below. The first segment may be the
- *       project's id or its slug. {@code (projectId, repoName)} is what a push then ECHOES onto its
- *       events, as the pusher spelled them. It is also what lets committed relative submodule urls
+ *       project's id or its slug. {@code (projectId, repoName)} is what a push then hands its
+ *       announcers, as the pusher spelled them (the events name the project by its slug). It is also what lets committed relative submodule urls
  *       ({@code ../<name>.git}) resolve natively against a sibling, with no {@code
  *       submodule.<name>.url} override. A name the index does not hold is a 404.
  *   <li><b>id-addressed</b> {@code /git/:repoId} — the opaque storage id, handed straight to the

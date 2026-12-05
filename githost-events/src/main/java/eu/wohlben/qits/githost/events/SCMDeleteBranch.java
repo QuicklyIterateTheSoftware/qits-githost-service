@@ -17,8 +17,8 @@ import java.util.UUID;
  * the only thing left to name the branch by, and it is what lets a consumer tell "the branch I knew
  * about" from one that had already moved on.
  *
- * <p>{@code projectId} and {@code repoName} are the address the push arrived on, echoed and not
- * resolved, and null for a push on the internal {@code /git/<storageId>} scheme — see {@link
+ * <p>{@code projectId} (the project's slug) and {@code repoName} come from the address the push
+ * arrived on, and are null for a push on the internal {@code /git/<storageId>} scheme — see {@link
  * SCMPublishCommit} for the whole of that rule.
  */
 public record SCMDeleteBranch(

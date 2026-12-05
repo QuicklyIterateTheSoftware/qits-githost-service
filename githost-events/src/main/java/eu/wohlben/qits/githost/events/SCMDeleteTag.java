@@ -15,8 +15,8 @@ import java.util.UUID;
  * value rather than the commit it peeled to, because an annotated tag's object is what was removed
  * and a consumer matching this against a tag it recorded matches on that.
  *
- * <p>{@code projectId} and {@code repoName} are the address the push arrived on, echoed and not
- * resolved, and null for a push on the internal {@code /git/<storageId>} scheme — see {@link
+ * <p>{@code projectId} (the project's slug) and {@code repoName} come from the address the push
+ * arrived on, and are null for a push on the internal {@code /git/<storageId>} scheme — see {@link
  * SCMPublishCommit} for the whole of that rule.
  */
 public record SCMDeleteTag(
