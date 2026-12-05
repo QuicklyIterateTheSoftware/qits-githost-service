@@ -254,11 +254,6 @@
         </dependency>
         <dependency>
             <groupId>${project.groupId}</groupId>
-            <artifactId>qits-projects-frontend-pacts-qits-githost-service</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>${project.groupId}</groupId>
             <artifactId>qits-landing-app-pacts-qits-githost-service</artifactId>
             <scope>test</scope>
         </dependency>
