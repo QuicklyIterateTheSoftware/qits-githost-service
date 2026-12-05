@@ -185,7 +185,9 @@ branch delete (below) is not a push and is not affected.
 - **`-o qits.sync` publishes no push events** (TEMPORARY, qits-3140; goes with this host in
   qits-3158). The githost sync copies pushes the other githost already announced, so the platform
   must not react to them twice. Only a caller holding `qits:system` may send it; for anyone else the
-  whole push is refused. Local work, such as warming the lines-of-code memo, still runs.
+  whole push is refused. Local work, such as warming the lines-of-code memo, still runs. Such a
+  push may also write `refs/heads/maintenance/*` past the maintenance-prefix rule, so the bump
+  branches exist on both githosts; it gains nothing else.
 - **The scope is decided at the HTTP boundary**, on the event loop, and handed to the JGit worker as
   a value. The worker never reads a header or a thread-local. A push whose scope was never captured
   is refused.

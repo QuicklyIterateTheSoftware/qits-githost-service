@@ -175,6 +175,46 @@ public class ScmEventPublishTest {
     assertEquals(List.of(), rows(), "nor does a sync delete");
   }
 
+  /**
+   * A qits:system sync push may write {@code refs/heads/maintenance/*}, so the bump branches exist
+   * on both githosts. Without {@code -o qits.sync} the same caller is still refused there.
+   */
+  @Test
+  public void aSyncPushFromQitsSystemMayWriteMaintenanceBranches() throws Exception {
+    String repoId = GitHostFixture.seedOrigin(repositories, gitBase);
+    Path clone = GitHostFixture.clone(gitBase, repoId);
+    GitHostFixture.commitFile(clone, "bump.txt", "bump\n", "test(qits-3140): bump");
+    List<String> system = TestTokenMechanism.token(TestTokenMechanism.PLATFORM_SERVICE_CLAIMS);
+    String automation = "refs/heads/maintenance/automations/dependency-bump/r-1";
+
+    String refusal =
+        GitHostFixture.gitExpectingFailureAs(
+            system, clone, "git", "push", "origin", "HEAD:" + automation);
+    assertTrue(refusal.contains("maintenance"), refusal);
+
+    GitHostFixture.gitAs(
+        system,
+        clone,
+        "git",
+        "push",
+        "-o",
+        "qits.sync",
+        "origin",
+        "HEAD:" + automation,
+        "HEAD:refs/heads/maintenance/dependencies");
+    String head = GitHostFixture.head(clone);
+    assertEquals(
+        head, GitHostFixture.git(clone, "git", "ls-remote", "origin", automation).split("\\s+")[0]);
+
+    // Rewritten by its bump run, copied by force; then deleted.
+    GitHostFixture.rewriteTip(clone, "test(qits-3140): rebuilt bump");
+    GitHostFixture.gitAs(
+        system, clone, "git", "push", "--force", "-o", "qits.sync", "origin", "HEAD:" + automation);
+    GitHostFixture.gitAs(
+        system, clone, "git", "push", "-o", "qits.sync", "origin", ":" + automation);
+    assertEquals("", GitHostFixture.git(clone, "git", "ls-remote", "origin", automation).trim());
+  }
+
   /** Any caller without qits:system that sends {@code -o qits.sync} has its whole push refused. */
   @Test
   public void aSyncOptionWithoutQitsSystemRefusesTheWholePush() throws Exception {

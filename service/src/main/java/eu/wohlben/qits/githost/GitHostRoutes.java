@@ -248,8 +248,10 @@ public class GitHostRoutes {
   /**
    * {@code -o qits.sync}: a push that copies what the other githost already announced (the githost
    * sync, qits-3140; TEMPORARY, removed with the Java githost in qits-3158). It publishes no push
-   * events, so the platform does not react to one push twice while both githosts run. Only a
-   * {@code qits:system} caller may send it; for anyone else the whole push is refused.
+   * events, so the platform does not react to one push twice while both githosts run, and it may
+   * write {@code refs/heads/maintenance/*} past the maintenance-prefix rule, so those branches exist
+   * on both hosts. Only a {@code qits:system} caller may send it; for anyone else the whole push is
+   * refused.
    */
   static final String SYNC_OPTION = "qits.sync";
 
@@ -1057,7 +1059,8 @@ public class GitHostRoutes {
         protectedRefs.forRepository(repoId, scope.tokenBypassAllowed());
     PreReceiveHook messageHook = commitMessages.forRepository(repoId);
     return (pack, commands) -> {
-      if (RefScopeHook.rejectOutsideScope(commands, scope)) {
+      if (RefScopeHook.rejectOutsideScope(
+          commands, scope, carriesSyncOption(pack))) {
         LOG.infof(
             "refused push to %s (%s): %s",
             repoId,
