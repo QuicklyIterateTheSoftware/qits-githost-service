@@ -145,7 +145,6 @@
         <qits.deployments-service-pacts-qits-githost-service.version>2026.1031.45509</qits.deployments-service-pacts-qits-githost-service.version>
         <qits.maintenance-service-pacts-qits-githost-service.version>2026.1021.154504</qits.maintenance-service-pacts-qits-githost-service.version>
         <qits.landing-app-pacts-qits-githost-service.version>2026.1204.65943</qits.landing-app-pacts-qits-githost-service.version>
-        <qits.projects-frontend-pacts-qits-githost-service.version>2026.1205.215416</qits.projects-frontend-pacts-qits-githost-service.version>
 
         <!-- Real PostgreSQL binaries, resolved as ordinary Maven artifacts and spawned as a child
              process by the suite. The platform convention: a clone must test green with no docker,
@@ -246,11 +245,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-landing-app-pacts-qits-githost-service</artifactId>
                 <version>${qits.landing-app-pacts-qits-githost-service.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>${project.groupId}</groupId>
-                <artifactId>qits-projects-frontend-pacts-qits-githost-service</artifactId>
-                <version>${qits.projects-frontend-pacts-qits-githost-service.version}</version>
             </dependency>
             <!-- The platform jars this repo consumes. -->
             <dependency>
