@@ -1,9 +1,16 @@
 archetype: java-service
 # RETIRED (qits-3299): qits-githost-goservice is the githost and publishes the contracts, the
 # OpenAPI document and the golden masters as application qits-githost. This repository publishes
-# none of them any more, so two repositories never publish the same names. What is left are names
-# only this repository uses: its image and its event vocabulary jar, which nothing depends on. The
+# none of those names any more, so two repositories never publish the same names. Its image and its
+# event vocabulary jar are names only this repository uses, and nothing depends on the jar. The
 # repository itself is deleted in step 7 of qits-3299.
 artifacts:
   - { type: docker, name: qits/qits-githost, sbom: .sbom/sbom.json }
   - { type: maven, name: "eu.wohlben.qits:qits-githost-events", path: githost-events, sbom: githost-events/target/sbom.json }
+# The golden masters stay declared because the java-service QA checks that every operation of
+# docs/openapi.yml has one. They are declared under the repository's own name, so a release
+# publishes them as eu.wohlben.qits:qits-githost-service-golden-masters,
+# @qits/githost-service-golden-masters and @contracts/qits-githost-service, which no consumer pins.
+contracts:
+  application: qits-githost-service
+  golden-masters: { from: golden-masters/, packages: [maven, npm] }
